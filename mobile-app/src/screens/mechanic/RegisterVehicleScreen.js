@@ -109,12 +109,12 @@ export default function RegisterVehicleScreen({ navigation }) {
 
       Alert.alert(
         'Vehicle Registered',
-        `${cleanReg} has been registered successfully. Opening vehicle profile hub now.`,
+        `${cleanReg} has been registered successfully. Let's photograph the car and start its first inspection.`,
         [
           {
-            text: 'Open Profile',
+            text: 'Continue',
             onPress: () => {
-              navigation.navigate('VehicleProfile', { vehicleId: newVehicle.id });
+              navigation.navigate('VehiclePhotoCapture', { vehicleId: newVehicle.id });
             },
           },
         ]

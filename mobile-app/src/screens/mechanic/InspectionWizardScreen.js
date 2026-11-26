@@ -11,6 +11,7 @@ import {
   StatusBar,
   Modal,
   Alert,
+  Image,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
@@ -32,6 +33,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const initialVehicleId = route?.params?.vehicleId;
   const draftId = route?.params?.draftId;
   const amendedFromId = route?.params?.amendedFromId;
+  const capturedPhotos = route?.params?.capturedPhotos || [];
 
   const [activeTab, setActiveTab] = useState('ENGINE');
   const [vehicles, setVehicles] = useState([]);
@@ -374,19 +376,29 @@ export default function InspectionWizardScreen({ route, navigation }) {
             <TouchableOpacity
               style={styles.doneBtn}
               onPress={() =>
-                navigation.navigate('VehicleProfile', { vehicleId: submittedResult.vehicleId })
+                navigation.navigate('AddService', { vehicleId: submittedResult.vehicleId })
               }
               activeOpacity={0.8}
             >
-              <Text style={styles.doneBtnText}>View Updated Vehicle Profile</Text>
+              <Text style={styles.doneBtnText}>Continue to Add Service ›</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.doneBtn, { backgroundColor: '#1e293b', marginTop: 10 }]}
+              onPress={() =>
+                navigation.navigate('VehicleProfile', { vehicleId: submittedResult.vehicleId })
+              }
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.doneBtnText, { color: colors.text }]}>View Updated Vehicle Profile</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.doneBtn, { backgroundColor: 'transparent', marginTop: 10 }]}
               onPress={() => navigation.navigate('MechanicHome')}
               activeOpacity={0.8}
             >
-              <Text style={[styles.doneBtnText, { color: colors.text }]}>Return to Workshop Dashboard</Text>
+              <Text style={[styles.doneBtnText, { color: colors.textMuted }]}>Skip — Return to Workshop Dashboard</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -404,6 +416,22 @@ export default function InspectionWizardScreen({ route, navigation }) {
                   value={amendReason}
                   onChangeText={setAmendReason}
                 />
+              </View>
+            )}
+
+            {capturedPhotos.length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardHeader}>Vehicle Photos ({capturedPhotos.length})</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {capturedPhotos.map((p) => (
+                    <View key={p.uri} style={{ marginRight: 8, alignItems: 'center' }}>
+                      <Image source={{ uri: p.uri }} style={{ width: 70, height: 70, borderRadius: 8 }} />
+                      <Text style={{ color: colors.textMuted, fontSize: 9, marginTop: 2 }}>
+                        {p.status === 'done' ? p.label?.replace('_', ' ') : p.angle}
+                      </Text>
+                    </View>
+                  ))}
+                </ScrollView>
               </View>
             )}
 

@@ -27,6 +27,7 @@ import MechanicDashboard from './src/screens/mechanic/MechanicDashboard';
 import VehicleSearchScreen from './src/screens/mechanic/VehicleSearchScreen';
 import VehicleProfileScreen from './src/screens/mechanic/VehicleProfileScreen';
 import RegisterVehicleScreen from './src/screens/mechanic/RegisterVehicleScreen';
+import VehiclePhotoCaptureScreen from './src/screens/mechanic/VehiclePhotoCaptureScreen';
 import InspectionWizardScreen from './src/screens/mechanic/InspectionWizardScreen';
 import AddServiceScreen from './src/screens/mechanic/AddServiceScreen';
 
@@ -77,6 +78,9 @@ function MainApp() {
           )}
           {mechanicScreen === 'RegisterVehicle' && (
             <RegisterVehicleScreen navigation={navProps} route={routeProps} />
+          )}
+          {mechanicScreen === 'VehiclePhotoCapture' && (
+            <VehiclePhotoCaptureScreen navigation={navProps} route={routeProps} />
           )}
           {mechanicScreen === 'InspectionWizard' && (
             <InspectionWizardScreen navigation={navProps} route={routeProps} />
