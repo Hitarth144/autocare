@@ -84,6 +84,7 @@ export const initialMechanics = [
     name: 'Sunil Verma',
     phone: '9876500001',
     email: 'sunil.verma@autocare.com',
+    password: 'MechPass@123',
     status: 'ACTIVE',
     specialization: 'Engine & Transmission Specialist',
     inspectionsCompleted: 24,
@@ -95,6 +96,7 @@ export const initialMechanics = [
     name: 'Amit Solanki',
     phone: '9876500002',
     email: 'amit.solanki@autocare.com',
+    password: 'MechPass@123',
     status: 'ACTIVE',
     specialization: 'Brakes & Suspension Expert',
     inspectionsCompleted: 18,
@@ -106,6 +108,7 @@ export const initialMechanics = [
     name: 'Farhan Shaikh',
     phone: '9876500003',
     email: 'farhan.shaikh@autocare.com',
+    password: 'MechPass@123',
     status: 'ACTIVE',
     specialization: 'Electrical & Diagnostic Tech',
     inspectionsCompleted: 12,
@@ -117,6 +120,7 @@ export const initialMechanics = [
     name: 'Karan Dave',
     phone: '9876500004',
     email: 'karan.dave@autocare.com',
+    password: 'MechPass@123',
     status: 'INACTIVE',
     specialization: 'General Vehicle Inspector',
     inspectionsCompleted: 5,
@@ -143,6 +147,8 @@ export const initialVehicles = [
     hasCriticalAlert: false,
     lastInspectedAt: '2026-11-12T14:30:00Z',
     registeredBy: 'Admin (Ahmedabad)',
+    assignedMechanicId: 'mech-db-001',
+    assignedMechanicName: 'Sunil Verma',
   },
   {
     id: 'veh-002',
@@ -162,6 +168,8 @@ export const initialVehicles = [
     hasCriticalAlert: true,
     lastInspectedAt: '2026-11-15T11:00:00Z',
     registeredBy: 'Admin (Ahmedabad)',
+    assignedMechanicId: 'mech-db-002',
+    assignedMechanicName: 'Amit Solanki',
   },
   {
     id: 'veh-003',
@@ -181,6 +189,8 @@ export const initialVehicles = [
     hasCriticalAlert: false,
     lastInspectedAt: '2026-11-05T16:20:00Z',
     registeredBy: 'MECH-AHM-001',
+    assignedMechanicId: 'mech-db-001',
+    assignedMechanicName: 'Sunil Verma',
   },
   {
     id: 'veh-004',
@@ -200,6 +210,8 @@ export const initialVehicles = [
     hasCriticalAlert: true,
     lastInspectedAt: '2026-11-18T10:15:00Z',
     registeredBy: 'MECH-AHM-002',
+    assignedMechanicId: 'mech-db-002',
+    assignedMechanicName: 'Amit Solanki',
   },
   {
     id: 'veh-005',
@@ -219,6 +231,8 @@ export const initialVehicles = [
     hasCriticalAlert: false,
     lastInspectedAt: '2026-11-17T15:00:00Z',
     registeredBy: 'Admin (Ahmedabad)',
+    assignedMechanicId: 'mech-db-003',
+    assignedMechanicName: 'Farhan Shaikh',
   },
   {
     id: 'veh-006',
@@ -238,6 +252,8 @@ export const initialVehicles = [
     hasCriticalAlert: false,
     lastInspectedAt: null,
     registeredBy: 'MECH-AHM-003',
+    assignedMechanicId: null,
+    assignedMechanicName: null,
   },
 ];
 
