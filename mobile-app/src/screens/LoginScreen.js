@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -12,13 +12,16 @@ import {
   StatusBar,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import { ThemeQuickPill } from '../components/ThemeToggle';
 
 export default function LoginScreen() {
   const [identifier, setIdentifier] = useState('9876543210');
   const [password, setPassword] = useState('OwnerPass@123');
   const [error, setError] = useState('');
   const { login } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleLogin = () => {
     setError('');
@@ -41,12 +44,17 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+      <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {/* Quick Theme Switcher */}
+          <View style={styles.topActionRow}>
+            <ThemeQuickPill />
+          </View>
+
           {/* Brand Header */}
           <View style={styles.header}>
             <View style={styles.logoBadge}>
@@ -146,193 +154,198 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#090d16',
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
-    maxWidth: 500,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    backgroundColor: '#0284c718',
-    borderWidth: 1.5,
-    borderColor: '#0284c740',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    shadowColor: '#0284c7',
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  logoIcon: {
-    fontSize: 28,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#f8fafc',
-    letterSpacing: 0.4,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-    fontWeight: '500',
-  },
-  card: {
-    backgroundColor: '#111827',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  cardHeader: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#f8fafc',
-  },
-  cardSub: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 4,
-    marginBottom: 20,
-    lineHeight: 16,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#f43f5e15',
-    borderWidth: 1,
-    borderColor: '#f43f5e40',
-    padding: 12,
-    borderRadius: 14,
-    marginBottom: 16,
-  },
-  errorIcon: {
-    fontSize: 14,
-  },
-  errorText: {
-    color: '#fda4af',
-    fontSize: 11,
-    fontWeight: '600',
-    flex: 1,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#cbd5e1',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  input: {
-    backgroundColor: '#090d16',
-    borderWidth: 1.2,
-    borderColor: '#1e293b',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 14,
-    color: '#f8fafc',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  button: {
-    backgroundColor: '#0284c7',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 8,
-    shadowColor: '#0284c7',
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  buttonText: {
-    color: '#020617',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-  demoSection: {
-    marginTop: 24,
-    paddingTop: 18,
-    borderTopWidth: 1,
-    borderTopColor: '#1e293b',
-  },
-  demoTitle: {
-    fontSize: 10,
-    color: '#64748b',
-    textAlign: 'center',
-    marginBottom: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  demoButtonsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  demoBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  ownerBtn: {
-    backgroundColor: '#0284c715',
-    borderColor: '#0284c735',
-  },
-  mechBtn: {
-    backgroundColor: '#f59e0b15',
-    borderColor: '#f59e0b35',
-  },
-  tempBtn: {
-    backgroundColor: '#10b98115',
-    borderColor: '#10b98135',
-  },
-  demoBtnEmoji: {
-    fontSize: 16,
-    marginBottom: 4,
-  },
-  demoBtnText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#f1f5f9',
-    textAlign: 'center',
-  },
-  footerNote: {
-    fontSize: 10,
-    color: '#475569',
-    textAlign: 'center',
-    marginTop: 24,
-    fontWeight: '500',
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    keyboardView: {
+      flex: 1,
+    },
+    scroll: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: 20,
+      maxWidth: 500,
+      width: '100%',
+      alignSelf: 'center',
+    },
+    topActionRow: {
+      alignItems: 'flex-end',
+      marginBottom: 10,
+    },
+    header: {
+      alignItems: 'center',
+      marginBottom: 28,
+    },
+    logoBadge: {
+      width: 64,
+      height: 64,
+      borderRadius: 22,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1.5,
+      borderColor: colors.primaryBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 14,
+      shadowColor: colors.primary,
+      shadowOpacity: colors.isDark ? 0.25 : 0.14,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+    },
+    logoIcon: {
+      fontSize: 28,
+    },
+    title: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: colors.text,
+      letterSpacing: 0.4,
+    },
+    subtitle: {
+      fontSize: 12,
+      color: colors.textMuted,
+      marginTop: 4,
+      fontWeight: '500',
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 24,
+      padding: 24,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      shadowColor: '#000',
+      shadowOpacity: colors.isDark ? 0.35 : 0.08,
+      shadowRadius: 20,
+      shadowOffset: { width: 0, height: 8 },
+    },
+    cardHeader: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: colors.text,
+    },
+    cardSub: {
+      fontSize: 11,
+      color: colors.textMuted,
+      marginTop: 4,
+      marginBottom: 20,
+      lineHeight: 16,
+    },
+    errorBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+      padding: 12,
+      borderRadius: 14,
+      marginBottom: 16,
+    },
+    errorIcon: {
+      fontSize: 14,
+    },
+    errorText: {
+      color: colors.dangerText,
+      fontSize: 11,
+      fontWeight: '600',
+      flex: 1,
+    },
+    inputGroup: {
+      marginBottom: 16,
+    },
+    label: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.textSecondary,
+      marginBottom: 8,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1.2,
+      borderColor: colors.border,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 14,
+      color: colors.text,
+      fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: 14,
+      paddingVertical: 16,
+      alignItems: 'center',
+      marginTop: 8,
+      shadowColor: colors.primary,
+      shadowOpacity: 0.25,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+    },
+    buttonText: {
+      color: colors.onPrimary,
+      fontSize: 14,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+    },
+    demoSection: {
+      marginTop: 24,
+      paddingTop: 18,
+      borderTopWidth: 1,
+      borderTopColor: colors.cardBorder,
+    },
+    demoTitle: {
+      fontSize: 10,
+      color: colors.textMuted,
+      textAlign: 'center',
+      marginBottom: 10,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+    demoButtonsRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    demoBtn: {
+      flex: 1,
+      paddingVertical: 10,
+      paddingHorizontal: 6,
+      borderRadius: 12,
+      borderWidth: 1,
+      alignItems: 'center',
+    },
+    ownerBtn: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryBorder,
+    },
+    mechBtn: {
+      backgroundColor: colors.warningSoft,
+      borderColor: colors.warningBorder,
+    },
+    tempBtn: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.successBorder,
+    },
+    demoBtnEmoji: {
+      fontSize: 16,
+      marginBottom: 4,
+    },
+    demoBtnText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.text,
+      textAlign: 'center',
+    },
+    footerNote: {
+      fontSize: 10,
+      color: colors.textMuted,
+      textAlign: 'center',
+      marginTop: 24,
+      fontWeight: '500',
+    },
+  });

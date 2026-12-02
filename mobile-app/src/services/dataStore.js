@@ -1,6 +1,13 @@
 // Central Reactive Data Store for AutoCare Mobile
 // Provides full in-app state management with pub/sub event broadcasting,
 // relational integrity, validation, and audit logging for both Mechanics and Vehicle Owners.
+import {
+  mobileVehiclesApi,
+  mobileInspectionsApi,
+  mobileServicesApi,
+  mobileOwnerApi,
+  checkBackendHealth,
+} from './api';
 
 let listeners = [];
 function notifyListeners() {
@@ -68,7 +75,7 @@ let ownerProfiles = [
   },
 ];
 
-// Seed Vehicles
+// Seed Vehicles with Admin Assignments
 let vehicles = [
   {
     id: 'veh-001',
@@ -87,6 +94,12 @@ let vehicles = [
     ownerEmail: 'rajesh.sharma@example.com',
     ownerAddress: 'Vastrapur, Ahmedabad, Gujarat',
     registeredBy: '1001',
+    assignedMechanicId: '1001',
+    assignedMechanicName: 'Sunil Verma',
+    assignedDate: new Date().toISOString().split('T')[0],
+    workDescription: 'Customer reports front brake vibration and squeal during high-speed deceleration.',
+    priority: 'HIGH',
+    jobStatus: 'WAITING',
     createdAt: '2026-02-01T10:00:00Z',
     updatedAt: '2026-11-20T11:00:00Z',
   },
@@ -107,8 +120,40 @@ let vehicles = [
     ownerEmail: 'rajesh.sharma@example.com',
     ownerAddress: 'Vastrapur, Ahmedabad, Gujarat',
     registeredBy: '1001',
+    assignedMechanicId: '1001',
+    assignedMechanicName: 'Sunil Verma',
+    assignedDate: new Date().toISOString().split('T')[0],
+    workDescription: '10,000 km Scheduled Service & comprehensive 8-system health check.',
+    priority: 'NORMAL',
+    jobStatus: 'IN_PROGRESS',
     createdAt: '2026-02-15T12:00:00Z',
     updatedAt: '2026-11-15T11:00:00Z',
+  },
+  {
+    id: 'veh-005',
+    regNumber: 'GJ-01-KL-7890',
+    manufacturer: 'Kia',
+    model: 'Seltos',
+    variant: 'GTX+ 1.5 Turbo',
+    year: 2023,
+    fuelType: 'Diesel',
+    odometerKm: 26400,
+    isArchived: false,
+    archiveReason: null,
+    ownerId: 'own-001',
+    ownerName: 'Rajesh Sharma',
+    ownerPhone: '9876543210',
+    ownerEmail: 'rajesh.sharma@example.com',
+    ownerAddress: 'Vastrapur, Ahmedabad, Gujarat',
+    registeredBy: '1001',
+    assignedMechanicId: '1001',
+    assignedMechanicName: 'Sunil Verma',
+    assignedDate: new Date().toISOString().split('T')[0],
+    workDescription: 'Low oil pressure indicator observed on dashboard; inspect lubrication circuit and replace synthetic oil.',
+    priority: 'URGENT',
+    jobStatus: 'WAITING',
+    createdAt: '2026-06-01T10:00:00Z',
+    updatedAt: '2026-11-25T11:00:00Z',
   },
   {
     id: 'veh-003',
@@ -127,6 +172,12 @@ let vehicles = [
     ownerEmail: 'priya.patel@example.com',
     ownerAddress: 'Navrangpura, Ahmedabad, Gujarat',
     registeredBy: '1002',
+    assignedMechanicId: '1002',
+    assignedMechanicName: 'Amit Solanki',
+    assignedDate: new Date().toISOString().split('T')[0],
+    workDescription: 'Instrument cluster battery warning light active; test high-voltage battery charging circuit and AC cooling.',
+    priority: 'URGENT',
+    jobStatus: 'WAITING',
     createdAt: '2026-04-12T09:00:00Z',
     updatedAt: '2026-11-10T16:20:00Z',
   },
@@ -146,7 +197,13 @@ let vehicles = [
     ownerPhone: '9898123456',
     ownerEmail: 'vikram.desai@example.com',
     ownerAddress: 'Bodakdev, Ahmedabad, Gujarat',
-    registeredBy: '1001',
+    registeredBy: '1003',
+    assignedMechanicId: '1003',
+    assignedMechanicName: 'Farhan Shaikh',
+    assignedDate: new Date().toISOString().split('T')[0],
+    workDescription: 'Steering wheel pulls left under braking; inspect suspension bushings, tyre tread and alignment.',
+    priority: 'NORMAL',
+    jobStatus: 'WAITING',
     createdAt: '2026-03-10T14:30:00Z',
     updatedAt: '2026-11-18T10:15:00Z',
   },
@@ -632,6 +689,77 @@ export const dataStore = {
   // -----------------------
   // VEHICLE MANAGEMENT
   // -----------------------
+  // -----------------------
+  // MECHANIC JOB ASSIGNMENTS
+  // -----------------------
+  getMechanicJobs(mechanicIdentifier, { filter = 'TODAY' } = {}) {
+    const mechId = String(mechanicIdentifier || '').trim();
+    if (!mechId) return [];
+
+    let assigned = vehicles.filter((v) => {
+      if (v.isArchived) return false;
+      const mId = String(v.assignedMechanicId || v.registeredBy || '').trim();
+      const mName = String(v.assignedMechanicName || '').trim().toLowerCase();
+      return (
+        mId === mechId ||
+        mId === `mech-${mechId}` ||
+        mName === mechId.toLowerCase() ||
+        (mechId === '1001' && (mId === '1001' || mId === 'mech-1' || mId === 'MECH-AHM-001' || mName.includes('sunil'))) ||
+        (mechId === '1002' && (mId === '1002' || mId === 'mech-2' || mId === 'MECH-AHM-002' || mName.includes('amit'))) ||
+        (mechId === '1003' && (mId === '1003' || mId === 'mech-3' || mId === 'MECH-AHM-003' || mName.includes('farhan'))) ||
+        (mechId === '1004' && (mId === '1004' || mId === 'mech-4' || mId === 'MECH-AHM-004' || mName.includes('karan')))
+      );
+    });
+
+    return assigned.map((veh) => {
+      const vInsps = inspections
+        .filter((i) => i.vehicleId === veh.id && i.status !== 'VOIDED')
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+      const latestInsp = vInsps[0] || null;
+
+      const vServices = serviceRecords
+        .filter((s) => s.vehicleId === veh.id && s.status !== 'VOIDED')
+        .sort((a, b) => new Date(b.serviceDate) - new Date(a.serviceDate));
+      const latestService = vServices[0] || null;
+
+      const activeDraftInsp = inspections.find((i) => i.vehicleId === veh.id && i.status === 'DRAFT');
+      const activeDraftService = serviceRecords.find((s) => s.vehicleId === veh.id && s.status === 'DRAFT');
+
+      let currentJobStatus = veh.jobStatus || 'WAITING';
+      if (currentJobStatus !== 'COMPLETED' && (activeDraftInsp || activeDraftService)) {
+        currentJobStatus = 'IN_PROGRESS';
+      }
+
+      return {
+        ...veh,
+        jobStatus: currentJobStatus,
+        assignedDate: veh.assignedDate || new Date().toISOString().split('T')[0],
+        workDescription: veh.workDescription || 'Multi-point vehicle health check and diagnostic inspection',
+        priority: veh.priority || 'NORMAL',
+        latestHealthScore: latestInsp?.overallHealth ?? null,
+        latestCoverage: latestInsp?.coverage ?? 0,
+        lastInspectionDate: latestInsp?.date ?? null,
+        latestServiceDate: latestService?.serviceDate ?? null,
+        draftInspectionId: activeDraftInsp?.id || null,
+        draftServiceId: activeDraftService?.id || null,
+        inspectionsCount: vInsps.length,
+        servicesCount: vServices.length,
+      };
+    });
+  },
+
+  updateJobStatus(vehicleId, status) {
+    const veh = vehicles.find((v) => v.id === vehicleId);
+    if (veh) {
+      veh.jobStatus = status;
+      veh.updatedAt = new Date().toISOString();
+      notifyListeners();
+
+      // Asynchronously sync status to backend if available
+      mobileVehiclesApi.update(veh.id, { jobStatus: status }).catch(() => {});
+    }
+    return veh;
+  },
   getVehicles({ query = '', includeArchived = false } = {}) {
     let list = [...vehicles];
     if (!includeArchived) {
@@ -1499,6 +1627,20 @@ export const dataStore = {
     });
 
     notifyListeners();
+
+    // Asynchronously sync inspection to backend if reachable
+    mobileInspectionsApi
+      .submit({
+        vehicleId: vehicle.id,
+        mechanicId: String(actor.id),
+        mechanicName: actor.name,
+        odometerKm: finalRecord.odometerKm,
+        status: 'FINALIZED',
+        notes: finalRecord.notes,
+        rawReadings: finalRecord.components,
+      })
+      .catch(() => {});
+
     return finalRecord;
   },
 
@@ -1711,6 +1853,28 @@ export const dataStore = {
     });
 
     notifyListeners();
+
+    // Asynchronously sync service to backend if reachable
+    mobileServicesApi
+      .create({
+        vehicleId: vehicle.id,
+        mechanicId: String(actor.id),
+        mechanicName: actor.name,
+        serviceDate: finalRecord.serviceDate,
+        odometerKm: finalRecord.odometerKm,
+        serviceType: finalRecord.serviceType,
+        component: finalRecord.component,
+        workPerformed: finalRecord.workPerformed,
+        parts: finalRecord.parts,
+        labourCost: finalRecord.labourCost,
+        partsCost: finalRecord.partsCost,
+        totalCost: finalRecord.totalCost,
+        nextServiceDueDate: finalRecord.nextServiceDueDate,
+        nextServiceDueOdometerKm: finalRecord.nextServiceDueOdometerKm,
+        remarks: finalRecord.remarks,
+      })
+      .catch(() => {});
+
     return finalRecord;
   },
 
@@ -1848,5 +2012,71 @@ export const dataStore = {
       recentVehicles: vehicles.filter((v) => !v.isArchived).slice(0, 6),
       recentActivity: auditLogs.slice(0, 8),
     };
+  },
+
+  // ----------------------------------------
+  // BACKEND SYNCHRONIZATION & CONNECTIVITY
+  // ----------------------------------------
+  async checkBackendConnection() {
+    return await checkBackendHealth();
+  },
+
+  async syncWithBackend() {
+    try {
+      const health = await checkBackendHealth();
+      if (!health.connected) {
+        return { synced: false, reason: 'Backend offline or unreachable' };
+      }
+
+      // Fetch active vehicles from backend
+      const vRes = await mobileVehiclesApi.getAll();
+      if (vRes.success && Array.isArray(vRes.data)) {
+        vRes.data.forEach((backendVeh) => {
+          const idx = vehicles.findIndex((v) => v.id === backendVeh.id || v.regNumber === backendVeh.regNumber);
+          if (idx >= 0) {
+            vehicles[idx] = { ...vehicles[idx], ...backendVeh };
+          } else {
+            vehicles.push(backendVeh);
+          }
+        });
+      }
+
+      // Fetch inspections from backend
+      const iRes = await mobileInspectionsApi.getAll();
+      if (iRes.success && Array.isArray(iRes.data)) {
+        iRes.data.forEach((backendInsp) => {
+          const idx = inspections.findIndex((i) => i.id === backendInsp.id);
+          if (idx >= 0) {
+            inspections[idx] = { ...inspections[idx], ...backendInsp };
+          } else {
+            inspections.unshift(backendInsp);
+          }
+        });
+      }
+
+      // Fetch service records from backend
+      const sRes = await mobileServicesApi.getAll();
+      if (sRes.success && Array.isArray(sRes.data)) {
+        sRes.data.forEach((backendSrv) => {
+          const idx = serviceRecords.findIndex((s) => s.id === backendSrv.id);
+          if (idx >= 0) {
+            serviceRecords[idx] = { ...serviceRecords[idx], ...backendSrv };
+          } else {
+            serviceRecords.unshift(backendSrv);
+          }
+        });
+      }
+
+      notifyListeners();
+      return {
+        synced: true,
+        vehiclesCount: vehicles.length,
+        inspectionsCount: inspections.length,
+        servicesCount: serviceRecords.length,
+      };
+    } catch (e) {
+      console.warn('dataStore.syncWithBackend error:', e);
+      return { synced: false, error: e.message };
+    }
   },
 };

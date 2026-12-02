@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,34 +9,41 @@ import {
 } from 'react-native';
 import { registerRootComponent } from 'expo';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
-import { colors } from './src/theme/colors';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 
 // Screens
 import LoginScreen from './src/screens/LoginScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 
-// Owner Screens
-import OwnerDashboard from './src/screens/owner/OwnerDashboard';
-import HealthTrendsScreen from './src/screens/owner/HealthTrendsScreen';
-import RecommendationsScreen from './src/screens/owner/RecommendationsScreen';
-import ServiceHistoryScreen from './src/screens/owner/ServiceHistoryScreen';
-import NotificationsScreen from './src/screens/owner/NotificationsScreen';
+// Owner Screens (Redesigned 3-Tab Customer Experience)
+import MyVehicleScreen from './src/screens/owner/MyVehicleScreen';
+import ServicePassportScreen from './src/screens/owner/ServicePassportScreen';
+import GarageAccountScreen from './src/screens/owner/GarageAccountScreen';
 
-// Mechanic Screens
-import MechanicDashboard from './src/screens/mechanic/MechanicDashboard';
-import VehicleSearchScreen from './src/screens/mechanic/VehicleSearchScreen';
+// Mechanic Screens (Admin Assigned Job Workflow)
+import TodaysJobsScreen from './src/screens/mechanic/TodaysJobsScreen';
+import JobDetailScreen from './src/screens/mechanic/JobDetailScreen';
+import JobWorkflowScreen from './src/screens/mechanic/JobWorkflowScreen';
+import JobHistoryScreen from './src/screens/mechanic/JobHistoryScreen';
+import MechanicProfileScreen from './src/screens/mechanic/MechanicProfileScreen';
+
+// Secondary / Utility Mechanic Screens
 import VehicleProfileScreen from './src/screens/mechanic/VehicleProfileScreen';
+import VehicleSearchScreen from './src/screens/mechanic/VehicleSearchScreen';
 import RegisterVehicleScreen from './src/screens/mechanic/RegisterVehicleScreen';
 import VehiclePhotoCaptureScreen from './src/screens/mechanic/VehiclePhotoCaptureScreen';
 import InspectionWizardScreen from './src/screens/mechanic/InspectionWizardScreen';
 import AddServiceScreen from './src/screens/mechanic/AddServiceScreen';
+import MechanicDashboard from './src/screens/mechanic/MechanicDashboard';
 
 function MainApp() {
   const { user, role, needsPasswordChange } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   // Navigation State
-  const [ownerTab, setOwnerTab] = useState('Home'); // Home, Trends, Recs, Services, Notifications
-  const [mechanicScreen, setMechanicScreen] = useState('MechanicHome'); // MechanicHome, VehicleSearch, VehicleProfile, RegisterVehicle, InspectionWizard, AddService
+  const [ownerTab, setOwnerTab] = useState('MyVehicle'); // MyVehicle, Passport, Account
+  const [mechanicScreen, setMechanicScreen] = useState('TodaysJobs'); // TodaysJobs, JobDetail, JobWorkflow, JobHistory, MechanicProfile, etc.
   const [mechanicScreenParams, setMechanicScreenParams] = useState({});
 
   if (!user) {
@@ -49,13 +56,16 @@ function MainApp() {
 
   // Mechanic Flow
   if (role === 'MECHANIC') {
+    const isWorkflowScreen = mechanicScreen === 'JobWorkflow';
+    const isSubScreen = ['JobDetail', 'JobWorkflow', 'VehicleProfile'].includes(mechanicScreen);
+
     const navProps = {
       navigate: (screen, params = {}) => {
         setMechanicScreenParams(params);
         setMechanicScreen(screen);
       },
       goBack: () => {
-        setMechanicScreen('MechanicHome');
+        setMechanicScreen('TodaysJobs');
       },
     };
 
@@ -65,16 +75,28 @@ function MainApp() {
 
     return (
       <View style={styles.appContainer}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+        <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
         <View style={styles.screenArea}>
-          {mechanicScreen === 'MechanicHome' && (
-            <MechanicDashboard navigation={navProps} route={routeProps} />
+          {(mechanicScreen === 'TodaysJobs' || mechanicScreen === 'MechanicHome') && (
+            <TodaysJobsScreen navigation={navProps} route={routeProps} />
           )}
-          {mechanicScreen === 'VehicleSearch' && (
-            <VehicleSearchScreen navigation={navProps} route={routeProps} />
+          {mechanicScreen === 'JobDetail' && (
+            <JobDetailScreen navigation={navProps} route={routeProps} />
+          )}
+          {mechanicScreen === 'JobWorkflow' && (
+            <JobWorkflowScreen navigation={navProps} route={routeProps} />
+          )}
+          {mechanicScreen === 'JobHistory' && (
+            <JobHistoryScreen navigation={navProps} route={routeProps} />
+          )}
+          {mechanicScreen === 'MechanicProfile' && (
+            <MechanicProfileScreen navigation={navProps} route={routeProps} />
           )}
           {mechanicScreen === 'VehicleProfile' && (
             <VehicleProfileScreen navigation={navProps} route={routeProps} />
+          )}
+          {mechanicScreen === 'VehicleSearch' && (
+            <VehicleSearchScreen navigation={navProps} route={routeProps} />
           )}
           {mechanicScreen === 'RegisterVehicle' && (
             <RegisterVehicleScreen navigation={navProps} route={routeProps} />
@@ -90,195 +112,186 @@ function MainApp() {
           )}
         </View>
 
-        {/* Mechanic Bottom Navigation Bar */}
-        <View style={styles.bottomNav}>
-          <TouchableOpacity
-            style={[styles.tabBtn, mechanicScreen === 'MechanicHome' && styles.tabBtnActive]}
-            onPress={() => navProps.navigate('MechanicHome')}
-          >
-            <Text style={styles.tabIcon}>🏠</Text>
-            <Text style={[styles.tabText, mechanicScreen === 'MechanicHome' && styles.tabTextActive]}>
-              Workshop
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabBtn, mechanicScreen === 'InspectionWizard' && styles.tabBtnActive]}
-            onPress={() => navProps.navigate('InspectionWizard')}
-          >
-            <Text style={styles.tabIcon}>📋</Text>
-            <Text style={[styles.tabText, mechanicScreen === 'InspectionWizard' && styles.tabTextActive]}>
-              Inspect
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.tabBtn,
-              (mechanicScreen === 'VehicleSearch' || mechanicScreen === 'VehicleProfile' || mechanicScreen === 'RegisterVehicle') &&
-                styles.tabBtnActive,
-            ]}
-            onPress={() => navProps.navigate('VehicleSearch')}
-          >
-            <Text style={styles.tabIcon}>🔍</Text>
-            <Text
+        {/* Mechanic 3-Tab Bottom Navigation Bar (Hidden during active Job Workflow for max focus) */}
+        {!isWorkflowScreen && (
+          <View style={styles.bottomNav}>
+            <TouchableOpacity
               style={[
-                styles.tabText,
-                (mechanicScreen === 'VehicleSearch' || mechanicScreen === 'VehicleProfile' || mechanicScreen === 'RegisterVehicle') &&
-                  styles.tabTextActive,
+                styles.tabBtn,
+                (mechanicScreen === 'TodaysJobs' || mechanicScreen === 'MechanicHome' || mechanicScreen === 'JobDetail') &&
+                  styles.tabBtnActive,
               ]}
+              onPress={() => navProps.navigate('TodaysJobs')}
             >
-              Registry
-            </Text>
-          </TouchableOpacity>
+              <Text style={styles.tabIcon}>📋</Text>
+              <Text
+                style={[
+                  styles.tabText,
+                  (mechanicScreen === 'TodaysJobs' || mechanicScreen === 'MechanicHome' || mechanicScreen === 'JobDetail') &&
+                    styles.tabTextActive,
+                ]}
+              >
+                Today's Jobs
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.tabBtn, mechanicScreen === 'AddService' && styles.tabBtnActive]}
-            onPress={() => navProps.navigate('AddService')}
-          >
-            <Text style={styles.tabIcon}>🛠️</Text>
-            <Text style={[styles.tabText, mechanicScreen === 'AddService' && styles.tabTextActive]}>
-              Service
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={[styles.tabBtn, mechanicScreen === 'JobHistory' && styles.tabBtnActive]}
+              onPress={() => navProps.navigate('JobHistory')}
+            >
+              <Text style={styles.tabIcon}>📜</Text>
+              <Text style={[styles.tabText, mechanicScreen === 'JobHistory' && styles.tabTextActive]}>
+                Job History
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.tabBtn, mechanicScreen === 'MechanicProfile' && styles.tabBtnActive]}
+              onPress={() => navProps.navigate('MechanicProfile')}
+            >
+              <Text style={styles.tabIcon}>👤</Text>
+              <Text style={[styles.tabText, mechanicScreen === 'MechanicProfile' && styles.tabTextActive]}>
+                My Profile
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   }
 
   // Owner Flow
   const ownerNavProps = {
-    navigate: (tab) => setOwnerTab(tab),
+    navigate: (tab) => {
+      if (tab === 'Home' || tab === 'Trends' || tab === 'Recs') setOwnerTab('MyVehicle');
+      else if (tab === 'Services') setOwnerTab('Passport');
+      else setOwnerTab(tab);
+    },
   };
 
   return (
     <View style={styles.appContainer}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
       <View style={styles.screenArea}>
-        {ownerTab === 'Home' && <OwnerDashboard navigation={ownerNavProps} />}
-        {ownerTab === 'Trends' && <HealthTrendsScreen navigation={ownerNavProps} />}
-        {ownerTab === 'Recs' && <RecommendationsScreen navigation={ownerNavProps} />}
-        {ownerTab === 'Services' && <ServiceHistoryScreen navigation={ownerNavProps} />}
-        {ownerTab === 'Notifications' && <NotificationsScreen navigation={ownerNavProps} />}
+        {ownerTab === 'MyVehicle' && <MyVehicleScreen navigation={ownerNavProps} />}
+        {ownerTab === 'Passport' && <ServicePassportScreen navigation={ownerNavProps} />}
+        {ownerTab === 'Account' && <GarageAccountScreen navigation={ownerNavProps} />}
       </View>
 
-      {/* Owner Bottom Tab Navigator */}
+      {/* Owner Bottom Tab Navigator (3 Polished Customer Tabs) */}
       <View style={styles.bottomNav}>
         <TouchableOpacity
-          style={[styles.tabBtn, ownerTab === 'Home' && styles.tabBtnActive]}
-          onPress={() => setOwnerTab('Home')}
+          style={[styles.tabBtn, ownerTab === 'MyVehicle' && styles.tabBtnActive]}
+          onPress={() => setOwnerTab('MyVehicle')}
         >
           <Text style={styles.tabIcon}>🚗</Text>
-          <Text style={[styles.tabText, ownerTab === 'Home' && styles.tabTextActive]}>My Car</Text>
+          <Text style={[styles.tabText, ownerTab === 'MyVehicle' && styles.tabTextActive]}>My Vehicle</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.tabBtn, ownerTab === 'Trends' && styles.tabBtnActive]}
-          onPress={() => setOwnerTab('Trends')}
+          style={[styles.tabBtn, ownerTab === 'Passport' && styles.tabBtnActive]}
+          onPress={() => setOwnerTab('Passport')}
         >
-          <Text style={styles.tabIcon}>📈</Text>
-          <Text style={[styles.tabText, ownerTab === 'Trends' && styles.tabTextActive]}>Trends</Text>
+          <Text style={styles.tabIcon}>📜</Text>
+          <Text style={[styles.tabText, ownerTab === 'Passport' && styles.tabTextActive]}>Service Passport</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.tabBtn, ownerTab === 'Recs' && styles.tabBtnActive]}
-          onPress={() => setOwnerTab('Recs')}
+          style={[styles.tabBtn, ownerTab === 'Account' && styles.tabBtnActive]}
+          onPress={() => setOwnerTab('Account')}
         >
-          <Text style={styles.tabIcon}>💡</Text>
-          <Text style={[styles.tabText, ownerTab === 'Recs' && styles.tabTextActive]}>Tips</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabBtn, ownerTab === 'Services' && styles.tabBtnActive]}
-          onPress={() => setOwnerTab('Services')}
-        >
-          <Text style={styles.tabIcon}>🔧</Text>
-          <Text style={[styles.tabText, ownerTab === 'Services' && styles.tabTextActive]}>History</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabBtn, ownerTab === 'Notifications' && styles.tabBtnActive]}
-          onPress={() => setOwnerTab('Notifications')}
-        >
-          <Text style={styles.tabIcon}>🔔</Text>
-          <Text style={[styles.tabText, ownerTab === 'Notifications' && styles.tabTextActive]}>Alerts</Text>
+          <Text style={styles.tabIcon}>👤</Text>
+          <Text style={[styles.tabText, ownerTab === 'Account' && styles.tabTextActive]}>Garage & Account</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
+function ThemedRootShell() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return (
+    <View style={styles.outerWrapper}>
+      <MainApp />
+    </View>
+  );
+}
+
 export default function App() {
   return (
-    <AuthProvider>
-      <View style={styles.outerWrapper}>
-        <MainApp />
-      </View>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <ThemedRootShell />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
 // Register root component for Expo Go and Web
 registerRootComponent(App);
 
-const styles = StyleSheet.create({
-  outerWrapper: {
-    flex: 1,
-    backgroundColor: '#030712',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    ...(Platform.OS === 'web' ? { minHeight: '100vh' } : {}),
-  },
-  appContainer: {
-    flex: 1,
-    backgroundColor: colors.background,
-    width: '100%',
-    maxWidth: Platform.OS === 'web' ? 480 : '100%',
-    ...(Platform.OS === 'web'
-      ? {
-          minHeight: '100vh',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
-          borderLeftWidth: 1,
-          borderRightWidth: 1,
-          borderColor: '#1e293b',
-        }
-      : {}),
-  },
-  screenArea: {
-    flex: 1,
-  },
-  bottomNav: {
-    flexDirection: 'row',
-    height: 62,
-    backgroundColor: '#0c1220',
-    borderTopWidth: 1,
-    borderTopColor: colors.cardBorder,
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingBottom: Platform.OS === 'ios' ? 14 : 4,
-  },
-  tabBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  tabBtnActive: {
-    borderTopWidth: 2,
-    borderTopColor: colors.primary,
-  },
-  tabIcon: {
-    fontSize: 16,
-    marginBottom: 2,
-  },
-  tabText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  tabTextActive: {
-    color: colors.primaryLight,
-    fontWeight: '800',
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    outerWrapper: {
+      flex: 1,
+      backgroundColor: colors.outerBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '100%',
+      ...(Platform.OS === 'web' ? { minHeight: '100vh' } : {}),
+    },
+    appContainer: {
+      flex: 1,
+      backgroundColor: colors.background,
+      width: '100%',
+      maxWidth: Platform.OS === 'web' ? 480 : '100%',
+      ...(Platform.OS === 'web'
+        ? {
+            minHeight: '100vh',
+            boxShadow: colors.isDark
+              ? '0 25px 50px -12px rgba(0, 0, 0, 0.7)'
+              : '0 25px 50px -12px rgba(15, 23, 42, 0.14)',
+            borderLeftWidth: 1,
+            borderRightWidth: 1,
+            borderColor: colors.cardBorder,
+          }
+        : {}),
+    },
+    screenArea: {
+      flex: 1,
+    },
+    bottomNav: {
+      flexDirection: 'row',
+      height: 62,
+      backgroundColor: colors.navBg,
+      borderTopWidth: 1,
+      borderTopColor: colors.cardBorder,
+      alignItems: 'center',
+      justifyContent: 'space-around',
+      paddingBottom: Platform.OS === 'ios' ? 14 : 4,
+    },
+    tabBtn: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+    },
+    tabBtnActive: {
+      borderTopWidth: 2,
+      borderTopColor: colors.primary,
+    },
+    tabIcon: {
+      fontSize: 16,
+      marginBottom: 2,
+    },
+    tabText: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    tabTextActive: {
+      color: colors.primaryLight,
+      fontWeight: '800',
+    },
+  });

@@ -9,6 +9,11 @@ export const AuthProvider = ({ children }) => {
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
   const [needsPasswordChange, setNeedsPasswordChange] = useState(false);
 
+  // Background sync with backend on initial load
+  useEffect(() => {
+    dataStore.syncWithBackend().catch(() => {});
+  }, []);
+
   // Re-sync vehicle list when dataStore changes
   useEffect(() => {
     const unsub = dataStore.subscribe(() => {
