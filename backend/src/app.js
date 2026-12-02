@@ -8,6 +8,7 @@ import serviceRoutes from './routes/serviceRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import ownerRoutes from './routes/ownerRoutes.js';
+import mechanicRoutes from './routes/mechanicRoutes.js';
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/owner', ownerRoutes);
+app.use('/api/mechanics', mechanicRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

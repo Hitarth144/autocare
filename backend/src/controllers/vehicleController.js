@@ -19,6 +19,12 @@ export let vehiclesDb = [
     ownerEmail: 'rajesh.sharma@example.com',
     ownerAddress: 'Vastrapur, Ahmedabad',
     registeredBy: '1001',
+    assignedMechanicId: '1001',
+    assignedMechanicName: 'Ramesh Patel',
+    jobStatus: 'IN_PROGRESS',
+    priority: 'HIGH',
+    workDescription: 'Customer reported front brake squeal and 30,000 km general service check.',
+    assignedDate: '2026-11-20',
     createdAt: '2026-02-01T10:00:00Z',
     updatedAt: '2026-11-20T11:00:00Z',
   },
@@ -39,6 +45,12 @@ export let vehiclesDb = [
     ownerEmail: 'rajesh.sharma@example.com',
     ownerAddress: 'Vastrapur, Ahmedabad',
     registeredBy: '1001',
+    assignedMechanicId: '1001',
+    assignedMechanicName: 'Ramesh Patel',
+    jobStatus: 'WAITING',
+    priority: 'CRITICAL',
+    workDescription: 'Brake pedal feels spongy; urgent multi-point safety assessment required.',
+    assignedDate: '2026-11-20',
     createdAt: '2026-02-15T12:00:00Z',
     updatedAt: '2026-11-15T11:00:00Z',
   },
@@ -59,6 +71,12 @@ export let vehiclesDb = [
     ownerEmail: 'priya.patel@example.com',
     ownerAddress: 'Navrangpura, Ahmedabad',
     registeredBy: '1002',
+    assignedMechanicId: '1002',
+    assignedMechanicName: 'Suresh Verma',
+    jobStatus: 'WAITING',
+    priority: 'NORMAL',
+    workDescription: 'Scheduled periodic EV inspection and suspension check.',
+    assignedDate: '2026-11-20',
     createdAt: '2026-03-01T09:00:00Z',
     updatedAt: '2026-11-05T16:20:00Z',
   },
@@ -79,18 +97,37 @@ export let vehiclesDb = [
     ownerEmail: 'vikram.mehta@example.com',
     ownerAddress: 'Bodakdev, Ahmedabad',
     registeredBy: '1001',
+    assignedMechanicId: '1003',
+    assignedMechanicName: 'Vikram Singh',
+    jobStatus: 'COMPLETED',
+    priority: 'NORMAL',
+    workDescription: 'Routine engine oil renewal and multi-point health check completed.',
+    assignedDate: '2026-11-18',
     createdAt: '2026-03-10T14:30:00Z',
     updatedAt: '2026-11-18T10:15:00Z',
   },
 ];
 
 export const searchVehicles = (req, res) => {
-  const { q = '', includeArchived = 'false' } = req.query;
+  const { q = '', includeArchived = 'false', assignedMechanicId, jobStatus } = req.query;
   const query = q.trim().toLowerCase();
 
   let results = vehiclesDb;
   if (includeArchived !== 'true') {
     results = results.filter((v) => !v.isArchived);
+  }
+
+  if (assignedMechanicId) {
+    const mId = String(assignedMechanicId).trim();
+    results = results.filter((v) => {
+      const vMid = String(v.assignedMechanicId || '').trim();
+      return vMid === mId || vMid === `mech-${mId}`;
+    });
+  }
+
+  if (jobStatus) {
+    const status = String(jobStatus).trim().toUpperCase();
+    results = results.filter((v) => String(v.jobStatus || '').toUpperCase() === status);
   }
 
   if (query) {
@@ -131,6 +168,11 @@ export const createVehicle = (req, res) => {
     ownerEmail = '',
     ownerAddress = '',
     registeredBy = '1001',
+    assignedMechanicId = null,
+    assignedMechanicName = null,
+    workDescription = 'Multi-point vehicle health check and diagnostic inspection',
+    jobStatus = 'WAITING',
+    priority = 'NORMAL',
   } = req.body;
 
   if (!regNumber || !manufacturer || !model || !year || !fuelType || odometerKm === undefined || !ownerPhone) {
@@ -166,6 +208,11 @@ export const createVehicle = (req, res) => {
     ownerEmail: ownerEmail.trim().toLowerCase(),
     ownerAddress: ownerAddress.trim(),
     registeredBy: String(registeredBy),
+    assignedMechanicId: assignedMechanicId || null,
+    assignedMechanicName: assignedMechanicName || null,
+    workDescription: String(workDescription || 'Multi-point vehicle health check and diagnostic inspection'),
+    jobStatus: String(jobStatus || 'WAITING'),
+    priority: String(priority || 'NORMAL'),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -183,17 +230,36 @@ export const updateVehicle = (req, res) => {
 
   const current = vehiclesDb[idx];
   const {
+    regNumber,
     manufacturer,
     model,
     variant,
     year,
     fuelType,
     odometerKm,
+    ownerId,
     ownerName,
     ownerPhone,
     ownerEmail,
     ownerAddress,
+    assignedMechanicId,
+    assignedMechanicName,
+    workDescription,
+    jobStatus,
+    priority,
   } = req.body;
+
+  // If registration number is changed, ensure uniqueness
+  if (regNumber && regNumber.trim().toUpperCase() !== current.regNumber) {
+    const cleanReg = regNumber.trim().toUpperCase();
+    const duplicate = vehiclesDb.find((v) => v.regNumber === cleanReg && v.id !== id);
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: `Registration number ${cleanReg} is already taken by another vehicle.`,
+      });
+    }
+  }
 
   // Ensure odometer does not decrease
   if (odometerKm !== undefined && parseInt(odometerKm, 10) < current.odometerKm) {
@@ -205,16 +271,23 @@ export const updateVehicle = (req, res) => {
 
   const updated = {
     ...current,
+    regNumber: regNumber !== undefined ? regNumber.trim().toUpperCase() : current.regNumber,
     manufacturer: manufacturer !== undefined ? manufacturer.trim() : current.manufacturer,
     model: model !== undefined ? model.trim() : current.model,
     variant: variant !== undefined ? variant.trim() : current.variant,
     year: year !== undefined ? parseInt(year, 10) : current.year,
     fuelType: fuelType !== undefined ? fuelType.trim() : current.fuelType,
     odometerKm: odometerKm !== undefined ? parseInt(odometerKm, 10) : current.odometerKm,
+    ownerId: ownerId !== undefined ? ownerId : current.ownerId,
     ownerName: ownerName !== undefined ? ownerName.trim() : current.ownerName,
     ownerPhone: ownerPhone !== undefined ? ownerPhone.trim() : current.ownerPhone,
     ownerEmail: ownerEmail !== undefined ? ownerEmail.trim() : current.ownerEmail,
     ownerAddress: ownerAddress !== undefined ? ownerAddress.trim() : current.ownerAddress,
+    assignedMechanicId: assignedMechanicId !== undefined ? assignedMechanicId : current.assignedMechanicId,
+    assignedMechanicName: assignedMechanicName !== undefined ? assignedMechanicName : current.assignedMechanicName,
+    workDescription: workDescription !== undefined ? String(workDescription) : current.workDescription,
+    jobStatus: jobStatus !== undefined ? String(jobStatus) : current.jobStatus,
+    priority: priority !== undefined ? String(priority) : current.priority,
     updatedAt: new Date().toISOString(),
   };
 

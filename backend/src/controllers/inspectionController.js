@@ -393,3 +393,13 @@ export const voidInspection = (req, res) => {
 
   res.json({ success: true, message: 'Inspection voided successfully.', data: inspection });
 };
+
+export const saveDraft = (req, res) => {
+  req.body = { ...req.body, status: 'DRAFT' };
+  return createInspection(req, res);
+};
+
+export const submitInspection = (req, res) => {
+  req.body = { ...req.body, status: 'FINALIZED' };
+  return createInspection(req, res);
+};
