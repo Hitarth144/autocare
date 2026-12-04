@@ -5,43 +5,50 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import { AppIcon } from '../components/ui';
 
 export default function LoginScreen() {
-  const [identifier, setIdentifier] = useState('9876543210');
-  const [password, setPassword] = useState('OwnerPass@123');
+  const [fullName, setFullName] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSignup, setIsSignup] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { login } = useAuth();
+  const [notice, setNotice] = useState('');
+  const { login, signup, authError } = useAuth();
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     setError('');
-    if (!identifier.trim() || !password.trim()) {
-      setError('Please enter your Phone Number or 4-Digit Mechanic Code.');
+    setNotice('');
+    if ((isSignup && !fullName.trim()) || !identifier.trim() || !password.trim()) {
+      setError(isSignup ? 'Please enter your name, email, and password.' : 'Please enter your email and password.');
       return;
     }
-
-    const res = login(identifier, password);
-    if (!res.success) {
-      setError('Invalid login credentials.');
+    setBusy(true);
+    try {
+      const result = isSignup
+        ? await signup(fullName, identifier, password)
+        : await login(identifier, password);
+      if (!result.success) setError(result.error || 'Unable to authenticate.');
+      else if (result.confirmationRequired) setNotice('Check your email to confirm your account, then sign in.');
+    } catch (err) {
+      setError(err?.message || 'Unable to authenticate.');
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const fillQuick = (id, pass) => {
-    setIdentifier(id);
-    setPassword(pass);
-    setError('');
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -50,7 +57,7 @@ export default function LoginScreen() {
           {/* Brand Header */}
           <View style={styles.header}>
             <View style={styles.logoBadge}>
-              <Text style={styles.logoIcon}>⚡</Text>
+              <AppIcon name="lightning-bolt" size={30} color={colors.primary} />
             </View>
             <Text style={styles.title}>Auto Care Intelligence</Text>
             <Text style={styles.subtitle}>Automotive Health & Service Platform</Text>
@@ -58,28 +65,38 @@ export default function LoginScreen() {
 
           {/* Main Card */}
           <View style={styles.card}>
-            <Text style={styles.cardHeader}>Sign In</Text>
+            <Text style={styles.cardHeader}>{isSignup ? 'Create Customer Account' : 'Sign In'}</Text>
             <Text style={styles.cardSub}>
-              Enter your mobile phone number as an Owner, or your 4-digit code as a Mechanic.
+              {isSignup ? 'Create a customer account with your email address.' : 'Sign in with the email and password for your customer or mechanic account.'}
             </Text>
 
-            {error ? (
+            {error || authError ? (
               <View style={styles.errorBox}>
-                <Text style={styles.errorIcon}>⚠️</Text>
-                <Text style={styles.errorText}>{error}</Text>
+                <AppIcon name="alert-circle-outline" size={18} color={colors.danger} />
+                <Text style={styles.errorText}>{error || authError}</Text>
+              </View>
+            ) : null}
+
+            {notice ? <Text style={styles.cardSub}>{notice}</Text> : null}
+
+            {isSignup ? (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Full Name</Text>
+                <TextInput style={styles.input} placeholder="Your name" placeholderTextColor={colors.textMuted} value={fullName} onChangeText={setFullName} autoCapitalize="words" />
               </View>
             ) : null}
 
             {/* Credential Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Phone Number / 4-Digit Code</Text>
+              <Text style={styles.label}>Email</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Phone (Owner) or 4-digit Code (Mechanic)"
+                placeholder="you@example.com"
                 placeholderTextColor={colors.textMuted}
                 value={identifier}
                 onChangeText={setIdentifier}
-                keyboardType="numeric"
+                keyboardType="email-address"
+                autoComplete="email"
                 autoCapitalize="none"
               />
             </View>
@@ -98,42 +115,13 @@ export default function LoginScreen() {
             </View>
 
             {/* Login Action Button */}
-            <TouchableOpacity style={styles.button} onPress={handleLogin} activeOpacity={0.85}>
-              <Text style={styles.buttonText}>Authenticate & Enter</Text>
+            <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={busy} activeOpacity={0.85}>
+              <Text style={styles.buttonText}>{busy ? 'Please wait…' : isSignup ? 'Create Account' : 'Sign In'}</Text>
             </TouchableOpacity>
 
-            {/* One-Tap Demo Quick Fill Section */}
-            <View style={styles.demoSection}>
-              <Text style={styles.demoTitle}>Instant Demo Profiles:</Text>
-              <View style={styles.demoButtonsRow}>
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.ownerBtn]}
-                  onPress={() => fillQuick('9876543210', 'OwnerPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🚗</Text>
-                  <Text style={styles.demoBtnText}>Vehicle Owner</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.mechBtn]}
-                  onPress={() => fillQuick('1001', 'MechPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🔧</Text>
-                  <Text style={styles.demoBtnText}>Mechanic (#1001)</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.tempBtn]}
-                  onPress={() => fillQuick('9811223344', 'TempPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🔑</Text>
-                  <Text style={styles.demoBtnText}>Temp Password</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <TouchableOpacity onPress={() => { setIsSignup((value) => !value); setError(''); setNotice(''); }} style={{ paddingVertical: 12 }}>
+              <Text style={[styles.cardSub, { textAlign: 'center' }]}>{isSignup ? 'Already have an account? Sign in' : 'New customer? Create an account'}</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Footer Note */}
@@ -149,7 +137,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   keyboardView: {
     flex: 1,
@@ -170,13 +158,13 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 22,
-    backgroundColor: '#0284c718',
+    backgroundColor: '#2563eb18',
     borderWidth: 1.5,
-    borderColor: '#0284c740',
+    borderColor: '#2563eb40',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    shadowColor: '#0284c7',
+    shadowColor: '#2563eb',
     shadowOpacity: 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
@@ -187,21 +175,21 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     letterSpacing: 0.4,
   },
   subtitle: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 4,
     fontWeight: '500',
   },
   card: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 24,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 20,
@@ -210,11 +198,11 @@ const styles = StyleSheet.create({
   cardHeader: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   cardSub: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 4,
     marginBottom: 20,
     lineHeight: 16,
@@ -251,23 +239,23 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderWidth: 1.2,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 14,
-    color: '#f8fafc',
+    color: '#0f172a',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   button: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#0284c7',
+    shadowColor: '#2563eb',
     shadowOpacity: 0.3,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
@@ -282,7 +270,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     paddingTop: 18,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#e2e8f0',
   },
   demoTitle: {
     fontSize: 10,
@@ -307,8 +295,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ownerBtn: {
-    backgroundColor: '#0284c715',
-    borderColor: '#0284c735',
+    backgroundColor: '#2563eb15',
+    borderColor: '#2563eb35',
   },
   mechBtn: {
     backgroundColor: '#f59e0b15',
@@ -325,12 +313,12 @@ const styles = StyleSheet.create({
   demoBtnText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#f1f5f9',
+    color: '#0f172a',
     textAlign: 'center',
   },
   footerNote: {
     fontSize: 10,
-    color: '#475569',
+    color: '#64748b',
     textAlign: 'center',
     marginTop: 24,
     fontWeight: '500',

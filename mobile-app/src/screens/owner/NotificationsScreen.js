@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Modal,
@@ -13,6 +12,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, Button, Header, IconButton } from '../../components/ui';
 
 const ALERT_FILTERS = [
   { id: 'ALL', label: 'All Alerts' },
@@ -51,21 +51,11 @@ export default function NotificationsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Header */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>Safety & Service Alerts</Text>
-            <Text style={styles.subtitle}>
-              Real-time notices and critical advisories for {car?.regNumber || 'your vehicle'}.
-            </Text>
-          </View>
-          <TouchableOpacity onPress={handleMarkAllRead}>
-            <Text style={styles.markRead}>Mark all read</Text>
-          </TouchableOpacity>
-        </View>
+        <Header eyebrow="UPDATES" title="Safety alerts" subtitle={`Notices and advisories for ${car?.regNumber || 'your vehicle'}.`} right={<Button title="Mark read" variant="secondary" onPress={handleMarkAllRead} />} />
 
         {/* Vehicle Switcher Bar (if customer owns multiple cars) */}
         {vehicles.length > 1 && (
@@ -174,7 +164,7 @@ export default function NotificationsScreen() {
           })
         ) : (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🔔</Text>
+            <AppIcon name="bell-outline" size={26} color={colors.primary} />
             <Text style={styles.emptyTitle}>No {filter === 'ALL' ? '' : filter.toLowerCase()} alerts</Text>
             <Text style={styles.emptyText}>
               All mechanical systems and scheduled service notifications for {car?.regNumber} are clear.
@@ -200,9 +190,7 @@ export default function NotificationsScreen() {
                   </Text>
                   <Text style={styles.modalTitle}>{selectedAlert.title}</Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedAlert(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close alert" onPress={() => setSelectedAlert(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 10, maxHeight: 340 }}>
@@ -246,14 +234,14 @@ export default function NotificationsScreen() {
           </View>
         </Modal>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   scroll: {
     padding: 16,
@@ -271,17 +259,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   subtitle: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
     lineHeight: 16,
   },
   markRead: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '700',
     paddingTop: 4,
   },
@@ -290,41 +278,41 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   vehPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginRight: 8,
   },
   vehPillActive: {
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
     backgroundColor: 'rgba(2, 132, 199, 0.2)',
   },
   vehPillReg: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   vehPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   vehPillModel: {
     fontSize: 10,
     color: '#64748b',
   },
   vehPillModelActive: {
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   filterBar: {
     flexDirection: 'row',
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   filterPill: {
     flex: 1,
@@ -337,18 +325,18 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '700',
   },
   filterPillTextActive: {
     color: '#ffffff',
   },
   card: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 10,
   },
   cardCritical: {
@@ -361,7 +349,7 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.warning,
   },
   cardUnread: {
-    backgroundColor: '#131e36',
+    backgroundColor: '#f1f5f9',
   },
   cardTop: {
     flexDirection: 'row',
@@ -404,13 +392,13 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   unreadDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#38bdf8',
+    backgroundColor: '#1d4ed8',
     marginTop: 4,
   },
   cardBody: {
@@ -425,16 +413,16 @@ const styles = StyleSheet.create({
   },
   tapDetailsText: {
     fontSize: 10,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '600',
   },
   empty: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 30,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginTop: 20,
   },
   emptyIcon: {
@@ -444,7 +432,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   emptyText: {
     fontSize: 11,
@@ -460,11 +448,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalContent: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -474,33 +462,33 @@ const styles = StyleSheet.create({
   modalSeverity: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     letterSpacing: 0.5,
   },
   modalTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     marginTop: 2,
   },
   closeModalText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     textTransform: 'uppercase',
     marginBottom: 4,
   },
   descBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   descText: {
     fontSize: 12,
@@ -516,7 +504,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     fontSize: 12,
-    color: '#f8fafc',
+    color: '#0f172a',
     fontWeight: '600',
     lineHeight: 17,
   },
@@ -524,7 +512,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#e2e8f0',
   },
   metaText: {
     fontSize: 10,

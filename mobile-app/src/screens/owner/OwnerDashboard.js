@@ -5,7 +5,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   Modal,
   TextInput,
   Switch,
@@ -17,16 +16,18 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { theme } from '../../theme';
+import { AlertCard, AppIcon, Button, EmptyState, Header, IconButton } from '../../components/ui';
 
 const COMPONENT_ICONS = {
-  Engine: '⚙️',
-  Battery: '🔋',
-  Brakes: '🛑',
-  Tyres: '🛞',
-  Suspension: '🏎️',
-  Transmission: '🕹️',
-  'Cooling System': '❄️',
-  'Electrical System': '⚡',
+  Engine: 'engine',
+  Battery: 'car-battery',
+  Brakes: 'car-brake-alert',
+  Tyres: 'tire',
+  Suspension: 'car-shock-absorber',
+  Transmission: 'car-shift-pattern',
+  'Cooling System': 'coolant-temperature',
+  'Electrical System': 'lightning-bolt',
 };
 
 export default function OwnerDashboard({ navigation }) {
@@ -76,13 +77,13 @@ export default function OwnerDashboard({ navigation }) {
   const dashboard = currentVehicleId ? dataStore.getOwnerVehicleDashboard(currentVehicleId) : null;
   const car = dashboard?.vehicle || null;
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     try {
       if (!profileForm.name.trim()) {
         Alert.alert('Required', 'Please enter your name.');
         return;
       }
-      updateProfile({
+      await updateProfile({
         name: profileForm.name.trim(),
         email: profileForm.email.trim(),
         address: profileForm.address.trim(),
@@ -116,29 +117,22 @@ export default function OwnerDashboard({ navigation }) {
     }
   };
 
+  const confirmLogout = () => Alert.alert('Sign out?', 'Are you sure you want to sign out of your account?', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Sign Out', style: 'destructive', onPress: logout },
+  ]);
+
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Top Header */}
-        <View style={styles.topHeader}>
-          <View>
-            <Text style={styles.welcomeText}>VEHICLE OWNER</Text>
-            <Text style={styles.ownerName}>{user?.name || 'Customer'}</Text>
-          </View>
-          <View style={styles.headerBtnRow}>
-            <TouchableOpacity
-              style={styles.profileBtn}
-              onPress={() => setShowProfileModal(true)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.profileBtnText}>👤 Profile</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.logoutBtn} onPress={logout} activeOpacity={0.7}>
-              <Text style={styles.logoutText}>Sign Out</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        <Header
+          eyebrow="MY GARAGE"
+          title={user?.name || 'Customer'}
+          subtitle="Your vehicle health, at a glance"
+          right={<Button title="Profile" variant="secondary" icon="account-outline" onPress={() => setShowProfileModal(true)} />}
+        />
 
         {/* Vehicle Switcher Bar (Handles multiple customer vehicles) */}
         {vehicles.length > 0 && (
@@ -165,7 +159,7 @@ export default function OwnerDashboard({ navigation }) {
                         {v.regNumber}
                       </Text>
                       {v.hasCriticalAlert && (
-                        <Text style={styles.pillAlertDot}>⚠️</Text>
+                        <AppIcon name="alert-circle-outline" size={14} color={colors.danger} />
                       )}
                     </View>
                     <Text
@@ -233,28 +227,14 @@ export default function OwnerDashboard({ navigation }) {
             </View>
 
             {/* Critical Safety Hazard Warning Banner */}
-            {dashboard.criticalAlerts.length > 0 && (
-              <View style={styles.alertBanner}>
-                <View style={styles.alertHeader}>
-                  <Text style={styles.alertIcon}>⚠️</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.alertTitle}>CRITICAL SAFETY HAZARD DETECTED</Text>
-                    <Text style={styles.alertNotice}>
-                      Immediate workshop attention recommended. Safety hazard flagged independently of overall health score.
-                    </Text>
-                  </View>
-                </View>
-                {dashboard.criticalAlerts.map((al, idx) => (
-                  <View key={idx} style={styles.alertBody}>
-                    <Text style={styles.alertProblem}>
-                      {al.component}: {al.title}
-                    </Text>
-                    <Text style={styles.alertDesc}>{al.description}</Text>
-                    <Text style={styles.alertAction}>Required Action: {al.actionRequired}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            {dashboard.criticalAlerts.map((al, idx) => (
+              <AlertCard
+                key={`${al.component}-${idx}`}
+                title={`Safety alert · ${al.component}`}
+                description={`${al.title}${al.description ? ` — ${al.description}` : ''}`}
+                action={`Required action: ${al.actionRequired}`}
+              />
+            ))}
 
             {/* Overall Health Score Card */}
             <View style={styles.healthCard}>
@@ -316,9 +296,7 @@ export default function OwnerDashboard({ navigation }) {
                 ]}
               >
                 <View style={styles.maintHeaderRow}>
-                  <Text style={styles.maintIcon}>
-                    {dashboard.maintenanceDue.isOverdue ? '🚨' : '⏱️'}
-                  </Text>
+                  <AppIcon name={dashboard.maintenanceDue.isOverdue ? 'alert' : 'clock-outline'} size={22} color={dashboard.maintenanceDue.isOverdue ? theme.colors.danger : theme.colors.primary} />
                   <View style={{ flex: 1 }}>
                     <Text
                       style={[
@@ -391,7 +369,7 @@ export default function OwnerDashboard({ navigation }) {
                 >
                   <View style={styles.compCardTop}>
                     <View style={styles.compNameRow}>
-                      <Text style={styles.compIcon}>{COMPONENT_ICONS[comp.name] || '🔧'}</Text>
+                      <AppIcon name={COMPONENT_ICONS[comp.name] || 'wrench-outline'} size={19} color={theme.colors.primary} style={styles.compIcon} />
                       <Text style={styles.compName}>{comp.name}</Text>
                     </View>
                     <View
@@ -421,13 +399,14 @@ export default function OwnerDashboard({ navigation }) {
             </View>
           </>
         ) : (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🚗</Text>
-            <Text style={styles.emptyTitle}>No Active Vehicle Selected</Text>
-            <Text style={styles.emptySub}>
-              Please contact your workshop admin or mechanic to register your vehicle under mobile {user?.phone}.
-            </Text>
-          </View>
+          <EmptyState
+            icon="car-off"
+            title="No vehicle linked yet"
+            description={`Ask your workshop to link a vehicle to mobile ${user?.phone || 'not available'}. You can explore maintenance tips in the meantime.`}
+            action="View maintenance tips"
+            onAction={() => navigation.navigate('Recs')}
+            style={styles.customerEmpty}
+          />
         )}
       </ScrollView>
 
@@ -438,7 +417,7 @@ export default function OwnerDashboard({ navigation }) {
             <View style={styles.modalContent}>
               <View style={styles.modalHeaderRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ fontSize: 24 }}>{COMPONENT_ICONS[selectedComponent.name]}</Text>
+                  <AppIcon name={COMPONENT_ICONS[selectedComponent.name] || 'wrench-outline'} size={24} color={theme.colors.primary} />
                   <View>
                     <Text style={styles.modalTitle}>{selectedComponent.name} System</Text>
                     <Text style={styles.modalSub}>
@@ -446,9 +425,7 @@ export default function OwnerDashboard({ navigation }) {
                     </Text>
                   </View>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedComponent(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close details" onPress={() => setSelectedComponent(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 12, maxHeight: 350 }}>
@@ -503,9 +480,7 @@ export default function OwnerDashboard({ navigation }) {
                     Session #{dashboard.latestInspection.id} • Rule {dashboard.latestInspection.ruleVersion}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setShowReportModal(false)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close report" onPress={() => setShowReportModal(false)} />
               </View>
 
               <ScrollView style={{ marginTop: 10 }}>
@@ -599,9 +574,7 @@ export default function OwnerDashboard({ navigation }) {
               </ScrollView>
 
               <View style={styles.modalBtnRow}>
-                <TouchableOpacity style={styles.shareBtn} onPress={handleShareReport}>
-                  <Text style={styles.shareBtnText}>📤 Share Summary</Text>
-                </TouchableOpacity>
+                <Button title="Share summary" variant="secondary" icon="share-variant-outline" onPress={handleShareReport} style={styles.shareBtn} />
                 <TouchableOpacity
                   style={styles.modalCloseBtn}
                   onPress={() => setShowReportModal(false)}
@@ -620,9 +593,7 @@ export default function OwnerDashboard({ navigation }) {
           <View style={styles.modalContent}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>Customer Account & Settings</Text>
-              <TouchableOpacity onPress={() => setShowProfileModal(false)}>
-                <Text style={styles.closeModalText}>✕</Text>
-              </TouchableOpacity>
+              <IconButton name="close" accessibilityLabel="Close profile" onPress={() => setShowProfileModal(false)} />
             </View>
 
             <ScrollView style={{ marginTop: 10, maxHeight: 420 }}>
@@ -674,7 +645,7 @@ export default function OwnerDashboard({ navigation }) {
                   onValueChange={(val) =>
                     setNotificationPrefs((p) => ({ ...p, criticalAlerts: val }))
                   }
-                  trackColor={{ true: colors.primary, false: '#334155' }}
+                  trackColor={{ true: colors.primary, false: '#cbd5e1' }}
                 />
               </View>
 
@@ -685,7 +656,7 @@ export default function OwnerDashboard({ navigation }) {
                   onValueChange={(val) =>
                     setNotificationPrefs((p) => ({ ...p, serviceReminders: val }))
                   }
-                  trackColor={{ true: colors.primary, false: '#334155' }}
+                  trackColor={{ true: colors.primary, false: '#cbd5e1' }}
                 />
               </View>
 
@@ -696,7 +667,7 @@ export default function OwnerDashboard({ navigation }) {
                   onValueChange={(val) =>
                     setNotificationPrefs((p) => ({ ...p, inspectionReports: val }))
                   }
-                  trackColor={{ true: colors.primary, false: '#334155' }}
+                  trackColor={{ true: colors.primary, false: '#cbd5e1' }}
                 />
               </View>
             </ScrollView>
@@ -712,17 +683,18 @@ export default function OwnerDashboard({ navigation }) {
                 <Text style={styles.saveProfileText}>Save Changes</Text>
               </TouchableOpacity>
             </View>
+            <Button title="Sign out" variant="danger" icon="logout" onPress={confirmLogout} style={styles.signOutButton} />
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   scroll: {
     padding: 16,
@@ -741,13 +713,13 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     letterSpacing: 1,
   },
   ownerName: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     marginTop: 2,
   },
   headerBtnRow: {
@@ -758,22 +730,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   profileBtnText: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '700',
   },
   logoutBtn: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   logoutText: {
     fontSize: 11,
@@ -791,7 +763,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -804,9 +776,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   carPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -814,7 +786,7 @@ const styles = StyleSheet.create({
     minWidth: 120,
   },
   carPillActive: {
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
     backgroundColor: 'rgba(2, 132, 199, 0.2)',
   },
   pillTop: {
@@ -825,10 +797,10 @@ const styles = StyleSheet.create({
   carPillReg: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   carPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   pillAlertDot: {
     fontSize: 10,
@@ -839,14 +811,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   carPillModelActive: {
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   vehicleCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   vehicleHeader: {
@@ -855,17 +827,17 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   regBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     alignSelf: 'flex-start',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#cbd5e1',
     marginBottom: 4,
   },
   regBadgeText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '800',
     fontSize: 13,
     letterSpacing: 0.5,
@@ -873,27 +845,27 @@ const styles = StyleSheet.create({
   vehicleModel: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   vehicleYear: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
   },
   fuelBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   fuelText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '700',
   },
   vehicleStatsRow: {
     flexDirection: 'row',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 8,
@@ -901,7 +873,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-around',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   statItem: {
     alignItems: 'center',
@@ -915,12 +887,12 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   statDivider: {
     width: 1,
     height: 20,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   alertBanner: {
     backgroundColor: 'rgba(244, 63, 94, 0.12)',
@@ -944,7 +916,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   alertNotice: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 11,
     marginTop: 2,
     lineHeight: 15,
@@ -961,22 +933,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   alertDesc: {
-    color: '#cbd5e1',
+    color: '#334155',
     fontSize: 11,
     marginTop: 2,
   },
   alertAction: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 11,
     fontWeight: '600',
     marginTop: 4,
   },
   healthCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   healthGaugeRow: {
@@ -1007,12 +979,12 @@ const styles = StyleSheet.create({
   healthPercentage: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   healthGrade: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
     letterSpacing: 0.5,
   },
   gaugeInfo: {
@@ -1021,11 +993,11 @@ const styles = StyleSheet.create({
   gaugeTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   gaugeDesc: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
     lineHeight: 15,
   },
@@ -1038,14 +1010,14 @@ const styles = StyleSheet.create({
   viewFullReportBtn: {
     marginTop: 14,
     paddingVertical: 10,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   viewFullReportText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1070,13 +1042,13 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   maintTitle: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 12,
     fontWeight: '800',
     textTransform: 'uppercase',
   },
   maintServiceType: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1087,12 +1059,12 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   maintSub: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
     marginTop: 2,
   },
   whiteBold: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontWeight: '700',
   },
   componentsHeader: {
@@ -1104,7 +1076,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   sectionSubtitle: {
     fontSize: 11,
@@ -1112,25 +1084,25 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   coverageBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   coverageBadgeText: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '700',
   },
   componentsGrid: {
     gap: 10,
   },
   compCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   compCardCritical: {
     borderColor: 'rgba(244, 63, 94, 0.4)',
@@ -1158,7 +1130,7 @@ const styles = StyleSheet.create({
   compName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   statusTag: {
     paddingHorizontal: 8,
@@ -1175,16 +1147,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244, 63, 94, 0.15)',
   },
   statusTagUninspected: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   statusTagText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   compExplanation: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 6,
     lineHeight: 16,
   },
@@ -1194,16 +1166,16 @@ const styles = StyleSheet.create({
   },
   compTapText: {
     fontSize: 10,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '600',
   },
   emptyContainer: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 30,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginTop: 30,
   },
   emptyIcon: {
@@ -1213,7 +1185,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   emptySub: {
     fontSize: 12,
@@ -1230,11 +1202,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalContent: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -1244,7 +1216,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   modalSub: {
     fontSize: 11,
@@ -1254,23 +1226,23 @@ const styles = StyleSheet.create({
   closeModalText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
     padding: 4,
   },
   modalSectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 6,
   },
   explanationBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   explanationText: {
     fontSize: 12,
@@ -1278,35 +1250,35 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   readingsBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   readingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 5,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   readingKey: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
     textTransform: 'capitalize',
   },
   readingVal: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 11,
     fontWeight: '700',
   },
   uninspectedNotice: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   uninspectedNoticeText: {
     color: '#64748b',
@@ -1314,23 +1286,23 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   modalCloseBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 16,
   },
   modalCloseBtnText: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
   },
   reportSummaryBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   reportSummaryRow: {
     flexDirection: 'row',
@@ -1338,16 +1310,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   reportSummaryLabel: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 12,
   },
   reportSummaryVal: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 12,
     fontWeight: '600',
   },
   observationBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     color: '#cbd5e1',
@@ -1355,7 +1327,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     lineHeight: 17,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   reportCompRow: {
     flexDirection: 'row',
@@ -1363,10 +1335,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   reportCompName: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1382,7 +1354,7 @@ const styles = StyleSheet.create({
   },
   shareBtn: {
     flex: 1,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
@@ -1393,20 +1365,20 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   inputLabel: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
     fontWeight: '700',
     marginTop: 10,
     marginBottom: 4,
   },
   input: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
   },
   prefRow: {
@@ -1415,28 +1387,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   prefLabel: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 12,
     flex: 1,
   },
   modalCancelBtn: {
     flex: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
   },
   modalCancelText: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 12,
     fontWeight: '700',
   },
   saveProfileBtn: {
     flex: 1,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',

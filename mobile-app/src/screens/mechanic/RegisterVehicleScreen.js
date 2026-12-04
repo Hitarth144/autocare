@@ -5,13 +5,13 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Alert,
 } from 'react-native';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
 import { useAuth } from '../../context/AuthContext';
+import { AppIcon } from '../../components/ui';
 
 const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
 
@@ -127,7 +127,7 @@ export default function RegisterVehicleScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backTouch}
@@ -147,7 +147,7 @@ export default function RegisterVehicleScreen({ navigation }) {
         <View style={styles.card}>
           {error ? (
             <View style={styles.errorContainer}>
-              <Text style={styles.errorText}>⚠️ {error}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><AppIcon name="alert-circle-outline" size={17} color={colors.danger} /><Text style={styles.errorText}>{error}</Text></View>
             </View>
           ) : null}
 
@@ -259,9 +259,7 @@ export default function RegisterVehicleScreen({ navigation }) {
             />
             {isReturningCustomer && (
               <View style={styles.returningBox}>
-                <Text style={styles.returningTitle}>
-                  ✓ Returning Customer Profile Detected
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><AppIcon name="check-circle-outline" size={17} color={colors.success} /><Text style={styles.returningTitle}>Returning Customer Profile Detected</Text></View>
                 <Text style={styles.returningSub}>
                   This customer already has {existingOwnerVehicles.length} car(s) registered. Adding this will register vehicle #{existingOwnerVehicles.length + 1} to their garage:
                 </Text>
@@ -323,7 +321,7 @@ export default function RegisterVehicleScreen({ navigation }) {
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -410,7 +408,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   input: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     borderRadius: 10,
@@ -429,7 +427,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },

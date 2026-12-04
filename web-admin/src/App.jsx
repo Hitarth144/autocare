@@ -14,9 +14,9 @@ import SafetyAlerts from './pages/SafetyAlerts';
 import ServiceRecords from './pages/ServiceRecords';
 import Recommendations from './pages/Recommendations';
 import Login from './pages/Login';
+import FirstAdminSetup from './pages/FirstAdminSetup';
 
-// Super Admin Pages
-import AdminManagement from './pages/SuperAdmin/AdminManagement';
+// Administrative pages
 import AuditLogs from './pages/SuperAdmin/AuditLogs';
 import RulesConfig from './pages/SuperAdmin/RulesConfig';
 
@@ -24,9 +24,9 @@ const Layout = ({ children }) => {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col text-slate-100">
       <Navbar />
-      <div className="flex-1 flex">
+      <div className="flex-1 flex flex-col lg:flex-row">
         <Sidebar />
-        <main className="flex-1 p-6 max-w-7xl mx-auto w-full overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full min-w-0 overflow-y-auto">
           {children}
         </main>
       </div>
@@ -34,16 +34,20 @@ const Layout = ({ children }) => {
   );
 };
 
-const ProtectedRoute = ({ children, requireSuperAdmin = false }) => {
-  const { user, isSuperAdmin } = useAuth();
+const ProtectedRoute = ({ children }) => {
+  const { user, loading, adminExists, adminCheckLoading, adminCheckError, retryAdminCheck } = useAuth();
+
+  if (loading) return <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600">Restoring your session…</div>;
+
+  if (adminCheckLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300">Checking admin setup…</div>;
+
+  if (adminCheckError) return <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4"><div className="space-y-3 text-center"><p className="text-rose-300">{adminCheckError}</p><button onClick={retryAdminCheck} className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-sm">Retry admin check</button></div></div>;
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (requireSuperAdmin && !isSuperAdmin) {
-    return <Navigate to="/" replace />;
-  }
+  if (user.role !== 'admin') return <Navigate to={adminExists === false ? '/setup' : '/login'} replace />;
 
   return <Layout>{children}</Layout>;
 };
@@ -54,8 +58,9 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/setup" element={<FirstAdminSetup />} />
 
-          {/* Admin & Super Admin Shared Operations */}
+          {/* Admin operations */}
           <Route
             path="/"
             element={
@@ -121,27 +126,19 @@ function App() {
             }
           />
 
-          {/* Super Admin Exclusive Governance */}
+          {/* Administrative governance */}
           <Route
-            path="/super/admins"
+            path="/admin/audit-logs"
             element={
-              <ProtectedRoute requireSuperAdmin={true}>
-                <AdminManagement />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/super/audit-logs"
-            element={
-              <ProtectedRoute requireSuperAdmin={true}>
+              <ProtectedRoute>
                 <AuditLogs />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/super/rules"
+            path="/admin/rules"
             element={
-              <ProtectedRoute requireSuperAdmin={true}>
+              <ProtectedRoute>
                 <RulesConfig />
               </ProtectedRoute>
             }

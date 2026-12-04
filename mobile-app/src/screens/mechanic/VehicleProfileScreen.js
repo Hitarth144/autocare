@@ -13,6 +13,7 @@ import {
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
 import { useAuth } from '../../context/AuthContext';
+import { AppIcon, IconButton } from '../../components/ui';
 
 export default function VehicleProfileScreen({ route, navigation }) {
   const vehicleId = route?.params?.vehicleId;
@@ -295,7 +296,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               })
             }
           >
-            <Text style={styles.actionBtnIcon}>📋</Text>
+            <AppIcon name="clipboard-check-outline" size={20} color={colors.white} />
             <Text style={styles.actionBtnText}>Start Inspection</Text>
           </TouchableOpacity>
 
@@ -308,7 +309,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               })
             }
           >
-            <Text style={styles.actionBtnIcon}>🛠️</Text>
+            <AppIcon name="wrench-outline" size={20} color={colors.primary} />
             <Text style={styles.secondaryActionText}>Add Service</Text>
           </TouchableOpacity>
         </View>
@@ -316,7 +317,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
         {/* Critical Safety Hazard Warning Banner */}
         {activeAlerts.length > 0 && (
           <View style={styles.criticalAlertBanner}>
-            <Text style={styles.criticalBannerIcon}>⚠️</Text>
+            <AppIcon name="alert-circle-outline" size={20} color={colors.danger} />
             <View style={{ flex: 1 }}>
               <Text style={styles.criticalBannerTitle}>
                 {activeAlerts.length} Critical Safety {activeAlerts.length === 1 ? 'Alert' : 'Alerts'}
@@ -557,7 +558,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
                     </Text>
                     {insp.alerts && insp.alerts.length > 0 && (
                       <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 12 }}>
-                        ⚠️ {insp.alerts.length} Alert
+                        {insp.alerts.length} Alert
                       </Text>
                     )}
                   </View>
@@ -650,7 +651,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
             <Text style={styles.sectionTitle}>Critical Safety Hazards</Text>
             {activeAlerts.length === 0 ? (
               <View style={styles.cleanStateCard}>
-                <Text style={styles.cleanStateIcon}>🛡️</Text>
+                <AppIcon name="shield-check-outline" size={27} color={colors.success} />
                 <Text style={styles.cleanStateText}>No active critical safety hazards detected.</Text>
               </View>
             ) : (
@@ -875,9 +876,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
                     {selectedInspection.id} • {selectedInspection.status}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedInspection(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close inspection record" onPress={() => setSelectedInspection(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 8 }}>
@@ -1007,9 +1006,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
                     #{selectedService.id} • {selectedService.status}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedService(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close service record" onPress={() => setSelectedService(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 8 }}>
@@ -1276,17 +1273,17 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   regBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#cbd5e1',
     marginBottom: 6,
   },
   regBadgeText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '800',
     fontSize: 14,
     letterSpacing: 1,
@@ -1316,7 +1313,7 @@ const styles = StyleSheet.create({
   },
   metricGrid: {
     flexDirection: 'row',
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     marginTop: 14,
     paddingVertical: 10,
@@ -1642,7 +1639,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   alertDesc: {
-    color: colors.textMuted,
+    color: '#334155',
     fontSize: 12,
     marginTop: 4,
   },
@@ -1741,7 +1738,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a2336',
+    borderBottomColor: '#f1f5f9',
   },
   detailLabel: {
     color: colors.textMuted,
@@ -1860,7 +1857,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   input: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     borderRadius: 8,
@@ -1879,7 +1876,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   modalCancelText: {
     color: colors.textMuted,
@@ -1914,7 +1911,7 @@ const styles = StyleSheet.create({
   },
   detailSummaryBox: {
     flexDirection: 'row',
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
@@ -1939,7 +1936,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a2336',
+    borderBottomColor: '#f1f5f9',
   },
   compDetailName: {
     color: colors.text,
@@ -1960,7 +1957,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   observationBox: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     padding: 10,
     borderRadius: 8,
     color: colors.text,
@@ -2028,7 +2025,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   workBox: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     padding: 10,
     borderRadius: 8,
     color: colors.text,
@@ -2042,7 +2039,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a2336',
+    borderBottomColor: '#f1f5f9',
   },
   partName: {
     color: colors.text,
@@ -2065,7 +2062,7 @@ const styles = StyleSheet.create({
   },
   billSummaryBox: {
     marginTop: 14,
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,

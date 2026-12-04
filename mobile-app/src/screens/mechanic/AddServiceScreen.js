@@ -5,13 +5,13 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Alert,
 } from 'react-native';
 import { colors } from '../../theme/colors';
 import { dataStore, calculateServiceTotals } from '../../services/dataStore';
 import { useAuth } from '../../context/AuthContext';
+import { AppIcon } from '../../components/ui';
 
 const SERVICE_TYPE_PRESETS = [
   'Periodic Scheduled Service',
@@ -199,7 +199,7 @@ export default function AddServiceScreen({ route, navigation }) {
   const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backTouch}
@@ -222,7 +222,7 @@ export default function AddServiceScreen({ route, navigation }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         {correctedFromId && (
           <View style={styles.correctionNotice}>
-            <Text style={styles.correctionNoticeTitle}>⚠️ Correction Mode</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><AppIcon name="alert-outline" size={17} color={colors.warning} /><Text style={styles.correctionNoticeTitle}>Correction Mode</Text></View>
             <Text style={styles.correctionNoticeSub}>
               You are issuing an audited correction for record #{correctedFromId}. The original will be retained in history as CORRECTED.
             </Text>
@@ -379,7 +379,7 @@ export default function AddServiceScreen({ route, navigation }) {
                 <View style={styles.partTopRow}>
                   <Text style={styles.partIndexLabel}>Part #{index + 1}</Text>
                   <TouchableOpacity onPress={() => handleRemovePart(p.id)}>
-                    <Text style={styles.removePartText}>✕ Remove</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><AppIcon name="close" size={15} color={colors.danger} /><Text style={styles.removePartText}>Remove</Text></View>
                   </TouchableOpacity>
                 </View>
 
@@ -511,7 +511,7 @@ export default function AddServiceScreen({ route, navigation }) {
           </View>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   vehPill: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   vehSummaryBar: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     padding: 8,
     borderRadius: 8,
     marginBottom: 12,
@@ -630,7 +630,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   input: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     borderRadius: 10,
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   presetPill: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -701,7 +701,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   partCard: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     borderRadius: 10,
@@ -730,7 +730,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   calculationCard: {
-    backgroundColor: '#0c1322',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     borderRadius: 12,
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
   },
   draftBtn: {
     flex: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',

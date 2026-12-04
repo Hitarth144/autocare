@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   Platform,
   StatusBar,
   Modal,
@@ -15,16 +14,17 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, IconButton } from '../../components/ui';
 
 const COMPONENTS_LIST = [
-  { id: 'ENGINE', name: 'Engine', label: 'Engine', icon: '⚙️' },
-  { id: 'BATTERY', name: 'Battery', label: 'Battery', icon: '🔋' },
-  { id: 'BRAKES', name: 'Brakes', label: 'Brakes', icon: '🛑' },
-  { id: 'TYRES', name: 'Tyres', label: 'Tyres', icon: '🛞' },
-  { id: 'SUSPENSION', name: 'Suspension', label: 'Suspension', icon: '🏎️' },
-  { id: 'TRANSMISSION', name: 'Transmission', label: 'Transmission', icon: '🕹️' },
-  { id: 'COOLING', name: 'Cooling System', label: 'Cooling', icon: '❄️' },
-  { id: 'ELECTRICAL', name: 'Electrical System', label: 'Electrical', icon: '⚡' },
+  { id: 'ENGINE', name: 'Engine', label: 'Engine', icon: 'engine' },
+  { id: 'BATTERY', name: 'Battery', label: 'Battery', icon: 'car-battery' },
+  { id: 'BRAKES', name: 'Brakes', label: 'Brakes', icon: 'car-brake-alert' },
+  { id: 'TYRES', name: 'Tyres', label: 'Tyres', icon: 'tire' },
+  { id: 'SUSPENSION', name: 'Suspension', label: 'Suspension', icon: 'car-shock-absorber' },
+  { id: 'TRANSMISSION', name: 'Transmission', label: 'Transmission', icon: 'car-shift-pattern' },
+  { id: 'COOLING', name: 'Cooling System', label: 'Cooling', icon: 'coolant-temperature' },
+  { id: 'ELECTRICAL', name: 'Electrical System', label: 'Electrical', icon: 'lightning-bolt' },
 ];
 
 export default function InspectionWizardScreen({ route, navigation }) {
@@ -302,8 +302,8 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const isPadCritical = inspectedMap.BRAKES && padVal < 2.0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
 
       {/* Top Header Bar */}
       <View style={styles.topBar}>
@@ -331,7 +331,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
         {submittedResult ? (
           <View style={styles.successCard}>
             <View style={styles.successBadge}>
-              <Text style={styles.successIcon}>✓</Text>
+              <Text style={styles.successIcon}></Text>
             </View>
             <Text style={styles.successTitle}>Inspection Finalized & Certified!</Text>
             <Text style={styles.successSub}>
@@ -382,7 +382,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.doneBtn, { backgroundColor: '#1e293b', marginTop: 10 }]}
+              style={[styles.doneBtn, { backgroundColor: '#e2e8f0', marginTop: 10 }]}
               onPress={() => navigation.navigate('MechanicHome')}
               activeOpacity={0.8}
             >
@@ -393,7 +393,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
           <>
             {amendedFromId && (
               <View style={styles.amendNoticeCard}>
-                <Text style={styles.amendNoticeTitle}>⚠️ Amending Inspection #{amendedFromId}</Text>
+                <Text style={styles.amendNoticeTitle}> Amending Inspection #{amendedFromId}</Text>
                 <Text style={styles.amendNoticeSub}>
                   Enter the reason for amending this finalized inspection. The previous record will be preserved with status AMENDED.
                 </Text>
@@ -514,9 +514,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
             <View style={styles.componentFormCard}>
               <View style={styles.compHeaderRow}>
                 <View style={styles.compHeaderLeft}>
-                  <Text style={styles.compIconBig}>
-                    {COMPONENTS_LIST.find((c) => c.id === activeTab)?.icon}
-                  </Text>
+                  <AppIcon name={COMPONENTS_LIST.find((c) => c.id === activeTab)?.icon || 'wrench-outline'} size={26} color={colors.primary} style={styles.compIconBig} />
                   <Text style={styles.compTitle}>
                     {COMPONENTS_LIST.find((c) => c.id === activeTab)?.label} System
                   </Text>
@@ -531,7 +529,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
                   onPress={() => toggleInspected(activeTab)}
                 >
                   <Text style={styles.statusToggleText}>
-                    {inspectedMap[activeTab] ? '✓ INSPECTED' : '✕ SKIP / UNINSPECTED'}
+                    {inspectedMap[activeTab] ? ' INSPECTED' : ' SKIP / UNINSPECTED'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -636,7 +634,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
                       {isPadCritical && (
                         <View style={styles.hazardWarningCard}>
                           <Text style={styles.hazardWarningTitle}>
-                            ⚠️ CRITICAL SAFETY ALERT: PAD &lt; 2.0 mm
+                             CRITICAL SAFETY ALERT: PAD &lt; 2.0 mm
                           </Text>
                           <Text style={styles.hazardWarningText}>
                             Deterministic Safety Engine will flag this vehicle as an active hazard. Immediate pad replacement will be mandated.
@@ -686,8 +684,8 @@ export default function InspectionWizardScreen({ route, navigation }) {
                       >
                         <Text style={styles.hazardToggleText}>
                           {hasBulgeOrCrack
-                            ? '⚠️ Sidewall Bulge / Severe Cracking DETECTED'
-                            : '✓ Sidewalls Healthy (No Bulges)'}
+                            ? ' Sidewall Bulge / Severe Cracking DETECTED'
+                            : ' Sidewalls Healthy (No Bulges)'}
                         </Text>
                       </TouchableOpacity>
                     </>
@@ -896,9 +894,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
           <View style={styles.modalContent}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>Inspection Summary Review</Text>
-              <TouchableOpacity onPress={() => setShowReviewModal(false)}>
-                <Text style={styles.closeModalText}>✕</Text>
-              </TouchableOpacity>
+              <IconButton name="close" accessibilityLabel="Close inspection review" onPress={() => setShowReviewModal(false)} />
             </View>
 
             <ScrollView style={{ maxHeight: 380, marginTop: 10 }}>
@@ -940,7 +936,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
 
               {isPadCritical && (
                 <View style={[styles.hazardWarningCard, { marginTop: 12 }]}>
-                  <Text style={styles.hazardWarningTitle}>⚠️ CRITICAL BRAKE PAD WEAR (&lt;2.0mm)</Text>
+                  <Text style={styles.hazardWarningTitle}> CRITICAL BRAKE PAD WEAR (&lt;2.0mm)</Text>
                   <Text style={styles.hazardWarningText}>
                     This inspection triggers an urgent safety hazard alert.
                   </Text>
@@ -972,14 +968,14 @@ export default function InspectionWizardScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   topBar: {
     flexDirection: 'row',
@@ -988,30 +984,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   backTouch: {
     paddingVertical: 6,
     paddingHorizontal: 8,
   },
   backTouchText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 15,
     fontWeight: '600',
   },
   topBarTitle: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 16,
     fontWeight: '700',
   },
   draftTouch: {
     paddingVertical: 6,
     paddingHorizontal: 10,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 8,
   },
   draftTouchText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1033,46 +1029,46 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   amendNoticeSub: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 11,
     marginTop: 2,
     lineHeight: 16,
   },
   card: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   cardHeader: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     marginBottom: 10,
     textTransform: 'uppercase',
   },
   vehPill: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#cbd5e1',
   },
   vehPillActive: {
     backgroundColor: 'rgba(2, 132, 199, 0.25)',
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
   },
   vehPillReg: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
     fontWeight: '800',
   },
   vehPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   vehPillSub: {
     color: '#64748b',
@@ -1091,19 +1087,19 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
     marginBottom: 4,
     textTransform: 'uppercase',
   },
   input: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 12,
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   inputHazard: {
     borderColor: colors.danger,
@@ -1114,11 +1110,11 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   selectorBar: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   selectorBarHeader: {
@@ -1129,23 +1125,23 @@ const styles = StyleSheet.create({
   },
   selectorTitle: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '600',
   },
   activeCount: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '800',
   },
   toggleAllText: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '700',
   },
   tabsScroll: {
     flexDirection: 'row',
   },
   tabItem: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1153,11 +1149,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minWidth: 70,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#cbd5e1',
   },
   tabItemActive: {
-    backgroundColor: '#0284c725',
-    borderColor: '#0284c7',
+    backgroundColor: '#2563eb25',
+    borderColor: '#2563eb',
   },
   tabItemSkipped: {
     opacity: 0.5,
@@ -1169,10 +1165,10 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   tabLabelActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   tabLabelSkipped: {
     color: '#64748b',
@@ -1192,11 +1188,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   componentFormCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   compHeaderRow: {
@@ -1206,7 +1202,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   compHeaderLeft: {
     flexDirection: 'row',
@@ -1219,7 +1215,7 @@ const styles = StyleSheet.create({
   compTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   statusToggle: {
     paddingHorizontal: 10,
@@ -1232,13 +1228,13 @@ const styles = StyleSheet.create({
     borderColor: '#10b98140',
   },
   statusToggleOff: {
-    backgroundColor: '#33415530',
-    borderColor: '#334155',
+    backgroundColor: '#cbd5e130',
+    borderColor: '#cbd5e1',
   },
   statusToggleText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   formFieldsContainer: {
     gap: 10,
@@ -1257,7 +1253,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   hazardWarningText: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 10,
     marginTop: 2,
   },
@@ -1277,19 +1273,19 @@ const styles = StyleSheet.create({
   hazardToggleText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   uninspectedBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   uninspectedTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
     marginBottom: 4,
   },
   uninspectedText: {
@@ -1304,19 +1300,19 @@ const styles = StyleSheet.create({
   },
   saveDraftBtn: {
     flex: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
   },
   saveDraftBtnText: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 13,
     fontWeight: '700',
   },
   reviewBtn: {
     flex: 1.8,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
@@ -1327,12 +1323,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   successCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   successBadge: {
     width: 60,
@@ -1353,12 +1349,12 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     textAlign: 'center',
   },
   successSub: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 18,
@@ -1366,13 +1362,13 @@ const styles = StyleSheet.create({
   },
   successStatsRow: {
     flexDirection: 'row',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 12,
     padding: 12,
     width: '100%',
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   successStat: {
     flex: 1,
@@ -1380,12 +1376,12 @@ const styles = StyleSheet.create({
   },
   successDivider: {
     width: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   successStatNum: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   successStatLabel: {
     fontSize: 10,
@@ -1394,7 +1390,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   doneBtn: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
@@ -1413,11 +1409,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalContent: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -1425,33 +1421,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalTitle: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 16,
     fontWeight: '700',
   },
   closeModalText: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 18,
     fontWeight: '700',
   },
   reviewMetricsBox: {
     flexDirection: 'row',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     justifyContent: 'space-around',
   },
   reviewMetricItem: {
     alignItems: 'center',
   },
   reviewMetricLabel: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
   },
   reviewMetricVal: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
     marginTop: 2,
@@ -1461,15 +1457,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   reviewCompName: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 12,
   },
   reviewReasonText: {
-    color: '#f8fafc',
-    backgroundColor: '#090d16',
+    color: '#0f172a',
+    backgroundColor: '#f8fafc',
     padding: 8,
     borderRadius: 6,
     fontSize: 12,
@@ -1484,10 +1480,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 8,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   modalCancelText: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '600',
     fontSize: 12,
   },
@@ -1495,7 +1491,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#2563eb',
   },
   modalConfirmText: {
     color: '#020617',

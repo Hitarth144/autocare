@@ -5,18 +5,19 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import { AppIcon } from '../components/ui';
 
 export default function ChangePasswordScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const { completePasswordChange, user } = useAuth();
+  const { updatePassword, user } = useAuth();
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     setError('');
     if (!newPassword || !confirmPassword) {
       setError('Please fill in both fields.');
@@ -31,14 +32,18 @@ export default function ChangePasswordScreen() {
       return;
     }
 
-    completePasswordChange();
+    try {
+      await updatePassword(newPassword);
+    } catch (err) {
+      setError(err?.message || 'Password could not be updated.');
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <View style={styles.badge}>
-          <Text style={styles.icon}>🔐</Text>
+          <AppIcon name="lock-reset" size={30} color={colors.primary} />
         </View>
 
         <Text style={styles.title}>Update Temporary Password</Text>

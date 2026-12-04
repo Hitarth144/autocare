@@ -5,12 +5,12 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Platform,
 } from 'react-native';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, Button, Header } from '../../components/ui';
 
 export default function VehicleSearchScreen({ navigation }) {
   const [search, setSearch] = useState('');
@@ -25,23 +25,9 @@ export default function VehicleSearchScreen({ navigation }) {
   const vehicles = dataStore.getVehicles({ query: search, includeArchived });
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <View style={styles.content}>
-        {/* Header with Title and Register Button */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>Vehicle Registry</Text>
-            <Text style={styles.subtitle}>
-              Search by registration number, model, owner, or mobile.
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.registerBtn}
-            onPress={() => navigation.navigate('RegisterVehicle')}
-          >
-            <Text style={styles.registerBtnText}>+ Register</Text>
-          </TouchableOpacity>
-        </View>
+        <Header eyebrow="WORKSHOP" title="Vehicle registry" subtitle="Search by registration, model, owner, or mobile." right={<Button title="Register" icon="plus" onPress={() => navigation.navigate('RegisterVehicle')} />} />
 
         {/* Search Input */}
         <TextInput
@@ -68,7 +54,7 @@ export default function VehicleSearchScreen({ navigation }) {
                 includeArchived && styles.archiveToggleTextActive,
               ]}
             >
-              {includeArchived ? '✓ Showing Archived' : 'Show Archived'}
+              {includeArchived ? 'Archived shown' : 'Show Archived'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -77,7 +63,7 @@ export default function VehicleSearchScreen({ navigation }) {
         <ScrollView contentContainerStyle={styles.list}>
           {vehicles.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyIcon}>🔍</Text>
+              <AppIcon name="car-search-outline" size={26} color={colors.primary} />
               <Text style={styles.emptyTitle}>No matching vehicles</Text>
               <Text style={styles.emptySub}>
                 Try adjusting your search terms or register this vehicle.
@@ -162,7 +148,7 @@ export default function VehicleSearchScreen({ navigation }) {
                   {hasCriticalAlert && (
                     <View style={styles.alertPill}>
                       <Text style={styles.alertText}>
-                        ⚠️ {latestInsp.alerts[0].title}
+                        {latestInsp.alerts[0].title}
                       </Text>
                     </View>
                   )}
@@ -172,7 +158,7 @@ export default function VehicleSearchScreen({ navigation }) {
           )}
         </ScrollView>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -238,7 +224,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   archiveToggleActive: {
     backgroundColor: 'rgba(244, 63, 94, 0.2)',
@@ -273,12 +259,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   regBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#cbd5e1',
   },
   reg: {
     fontSize: 13,
@@ -298,7 +284,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   uninspectedBadge: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,

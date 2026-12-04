@@ -8,36 +8,6 @@ export const initialStats = {
   averageFleetHealth: 81,
 };
 
-export const initialAdmins = [
-  {
-    id: 'adm-001',
-    name: 'Chief Administrator',
-    email: 'admin@autocare.com',
-    role: 'SUPER_ADMIN',
-    status: 'ACTIVE',
-    createdAt: '2026-01-15T09:00:00Z',
-    lastLogin: '2026-11-19T10:15:00Z',
-  },
-  {
-    id: 'adm-002',
-    name: 'Ahmedabad Branch Admin',
-    email: 'ahmedabad.admin@autocare.com',
-    role: 'ADMIN',
-    status: 'ACTIVE',
-    createdAt: '2026-02-10T11:30:00Z',
-    lastLogin: '2026-11-19T08:45:00Z',
-  },
-  {
-    id: 'adm-003',
-    name: 'Surat Operations Admin',
-    email: 'surat.admin@autocare.com',
-    role: 'ADMIN',
-    status: 'INACTIVE',
-    createdAt: '2026-03-01T14:20:00Z',
-    lastLogin: '2026-10-30T16:00:00Z',
-  },
-];
-
 export const initialOwners = [
   {
     id: 'own-001',
@@ -466,7 +436,7 @@ export const initialAuditLogs = [
   {
     id: 'aud-001',
     actorName: 'Chief Administrator',
-    actorRole: 'SUPER_ADMIN',
+    actorRole: 'ADMIN',
     action: 'USER_CREATED',
     entityType: 'ADMIN',
     entityId: 'adm-002',
@@ -499,7 +469,7 @@ export const initialAuditLogs = [
   {
     id: 'aud-004',
     actorName: 'Chief Administrator',
-    actorRole: 'SUPER_ADMIN',
+    actorRole: 'ADMIN',
     action: 'STATUS_TOGGLED',
     entityType: 'ADMIN',
     entityId: 'adm-003',

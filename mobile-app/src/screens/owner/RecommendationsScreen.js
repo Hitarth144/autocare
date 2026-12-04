@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Alert,
@@ -12,6 +11,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, Header } from '../../components/ui';
 
 const PRIORITY_TABS = ['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
@@ -39,16 +39,11 @@ export default function RecommendationsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Maintenance Recommendations</Text>
-          <Text style={styles.subtitle}>
-            Rule-derived actions based on {car?.regNumber || 'your vehicle'}'s physical measurements and factory maintenance schedules.
-          </Text>
-        </View>
+        <Header eyebrow="PERSONALIZED TIPS" title="Maintenance tips" subtitle={`Actions based on ${car?.regNumber || 'your vehicle'}'s inspection results and service schedule.`} />
 
         {/* Vehicle Switcher Bar (if customer owns multiple cars) */}
         {vehicles.length > 1 && (
@@ -169,7 +164,7 @@ export default function RecommendationsScreen() {
                 {/* Timeframe & Status Toggle */}
                 <View style={styles.bottomRow}>
                   <View style={styles.timeframeBox}>
-                    <Text style={styles.clockIcon}>⏱️</Text>
+                    <AppIcon name="timer-outline" size={17} color={colors.textMuted} />
                     <Text style={styles.timeframeText}>Timeframe: {rec.timeframe}</Text>
                   </View>
 
@@ -183,7 +178,7 @@ export default function RecommendationsScreen() {
                         isCompleted && styles.statusToggleTextDone,
                       ]}
                     >
-                      {isCompleted ? '✓ Completed' : 'Mark Done'}
+                      {isCompleted ? 'Completed' : 'Mark Done'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -192,7 +187,7 @@ export default function RecommendationsScreen() {
           })
         ) : (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🛡️</Text>
+            <AppIcon name="shield-check-outline" size={27} color={colors.primary} />
             <Text style={styles.emptyTitle}>No Recommendations Matching "{priorityFilter}"</Text>
             <Text style={styles.emptyText}>
               All scheduled maintenance and verified physical components for {car?.regNumber} are in good standing.
@@ -207,14 +202,14 @@ export default function RecommendationsScreen() {
           </Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   scroll: {
     padding: 16,
@@ -229,11 +224,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   subtitle: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
     lineHeight: 16,
   },
@@ -242,64 +237,64 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   vehPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginRight: 8,
   },
   vehPillActive: {
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
     backgroundColor: 'rgba(2, 132, 199, 0.2)',
   },
   vehPillReg: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   vehPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   vehPillModel: {
     fontSize: 10,
     color: '#64748b',
   },
   vehPillModelActive: {
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   filterScroll: {
     flexDirection: 'row',
     marginBottom: 14,
   },
   filterPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   filterPillActive: {
     backgroundColor: colors.primary,
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
   },
   filterPillText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '700',
   },
   filterPillTextActive: {
     color: '#fff',
   },
   card: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   cardCritical: {
@@ -329,7 +324,7 @@ const styles = StyleSheet.create({
   componentTag: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     textTransform: 'uppercase',
   },
   sourceTag: {
@@ -339,7 +334,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   textCompleted: {
     textDecorationLine: 'line-through',
@@ -373,17 +368,17 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   whyMattersBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   whyMattersLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
     textTransform: 'uppercase',
     marginBottom: 2,
   },
@@ -398,12 +393,12 @@ const styles = StyleSheet.create({
   actionLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     textTransform: 'uppercase',
   },
   actionText: {
     fontSize: 12,
-    color: '#f8fafc',
+    color: '#0f172a',
     fontWeight: '600',
     marginTop: 2,
   },
@@ -414,7 +409,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#e2e8f0',
   },
   timeframeBox: {
     flexDirection: 'row',
@@ -426,14 +421,14 @@ const styles = StyleSheet.create({
   },
   timeframeText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '600',
   },
   statusToggleBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
   },
   statusToggleBtnDone: {
     backgroundColor: 'rgba(16, 185, 129, 0.2)',
@@ -441,18 +436,18 @@ const styles = StyleSheet.create({
   statusToggleText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   statusToggleTextDone: {
     color: colors.success,
   },
   empty: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 30,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginTop: 20,
   },
   emptyIcon: {
@@ -462,7 +457,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     textAlign: 'center',
   },
   emptyText: {

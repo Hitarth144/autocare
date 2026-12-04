@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Modal,
@@ -13,6 +12,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, Header, IconButton } from '../../components/ui';
 
 const FILTER_TABS = [
   { id: 'ALL', label: 'All Events' },
@@ -40,16 +40,11 @@ export default function ServiceHistoryScreen() {
   const timeline = currentVehicleId ? dataStore.getOwnerVehicleHistory(currentVehicleId, filter) : [];
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Vehicle Service Passport</Text>
-          <Text style={styles.subtitle}>
-            Certified chronological timeline of physical inspections, workshop services, and repair invoices for {car?.regNumber || 'your car'}.
-          </Text>
-        </View>
+        <Header eyebrow="SERVICE HISTORY" title="Vehicle history" subtitle={`Inspections, workshop services, and repairs for ${car?.regNumber || 'your car'}.`} />
 
         {/* Vehicle Switcher Bar (if customer owns multiple cars) */}
         {vehicles.length > 1 && (
@@ -113,14 +108,10 @@ export default function ServiceHistoryScreen() {
                 <View style={styles.cardHeader}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.tagRow}>
-                      <Text
-                        style={[
-                          styles.typeTag,
-                          isInspection ? styles.typeTagInsp : styles.typeTagSrv,
-                        ]}
-                      >
-                        {isInspection ? '📋 Physical Inspection' : '🛠️ Workshop Service'}
-                      </Text>
+                      <View style={[styles.typeTag, isInspection ? styles.typeTagInsp : styles.typeTagSrv, styles.typeTagRow]}>
+                        <AppIcon name={isInspection ? 'clipboard-check-outline' : 'wrench-outline'} size={14} color={isInspection ? colors.primary : colors.textMuted} />
+                        <Text style={styles.typeTagText}>{isInspection ? 'Physical Inspection' : 'Workshop Service'}</Text>
+                      </View>
                       <Text style={styles.dateTag}>
                         {new Date(item.date).toLocaleDateString('en-IN', {
                           day: 'numeric',
@@ -197,7 +188,7 @@ export default function ServiceHistoryScreen() {
                   <View style={styles.nextDueBar}>
                     <Text style={styles.nextDueText}>
                       Next Service Due:{' '}
-                      <Text style={{ color: '#f8fafc', fontWeight: '700' }}>
+                      <Text style={{ color: '#0f172a', fontWeight: '700' }}>
                         {new Date(item.nextServiceDueDate).toLocaleDateString('en-IN')}
                       </Text>
                       {item.nextServiceDueOdometerKm
@@ -217,7 +208,7 @@ export default function ServiceHistoryScreen() {
           })
         ) : (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📜</Text>
+            <AppIcon name="clipboard-text-clock-outline" size={26} color={colors.primary} />
             <Text style={styles.emptyTitle}>No Records Found</Text>
             <Text style={styles.emptyText}>
               No verified {filter === 'ALL' ? 'events' : filter.toLowerCase()} recorded for {car?.regNumber} yet.
@@ -238,9 +229,7 @@ export default function ServiceHistoryScreen() {
                     {new Date(selectedInspection.date).toLocaleDateString('en-IN')} • Inspector {selectedInspection.mechanicName}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedInspection(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close inspection record" onPress={() => setSelectedInspection(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 10 }}>
@@ -326,9 +315,7 @@ export default function ServiceHistoryScreen() {
                     {new Date(selectedService.date).toLocaleDateString('en-IN')} • {selectedService.mechanicName}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedService(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close service record" onPress={() => setSelectedService(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 10 }}>
@@ -391,14 +378,14 @@ export default function ServiceHistoryScreen() {
           </View>
         </Modal>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   scroll: {
     padding: 16,
@@ -413,11 +400,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   subtitle: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
     lineHeight: 16,
   },
@@ -426,41 +413,41 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   vehPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginRight: 8,
   },
   vehPillActive: {
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
     backgroundColor: 'rgba(2, 132, 199, 0.2)',
   },
   vehPillReg: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   vehPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   vehPillModel: {
     fontSize: 10,
     color: '#64748b',
   },
   vehPillModelActive: {
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   filterBar: {
     flexDirection: 'row',
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   filterPill: {
     flex: 1,
@@ -473,23 +460,23 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '700',
   },
   filterPillTextActive: {
     color: '#ffffff',
   },
   card: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   cardInsp: {
     borderLeftWidth: 3,
-    borderLeftColor: '#38bdf8',
+    borderLeftColor: '#1d4ed8',
   },
   cardSrv: {
     borderLeftWidth: 3,
@@ -507,15 +494,24 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   typeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  typeTagInsp: {
+    backgroundColor: '#EFF6FF',
+  },
+  typeTagSrv: {
+    backgroundColor: '#F1F5F9',
+  },
+  typeTagText: {
     fontSize: 10,
     fontWeight: '800',
     textTransform: 'uppercase',
-  },
-  typeTagInsp: {
-    color: '#38bdf8',
-  },
-  typeTagSrv: {
-    color: colors.accent,
+    color: colors.text,
   },
   dateTag: {
     fontSize: 10,
@@ -524,7 +520,7 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   metricBadge: {
     borderWidth: 1,
@@ -532,7 +528,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     alignItems: 'center',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   metricBadgeText: {
     fontSize: 13,
@@ -568,11 +564,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#e2e8f0',
   },
   odoText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
   },
   mechanicText: {
     fontSize: 11,
@@ -585,14 +581,14 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   nextDueBar: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 6,
     borderRadius: 6,
     marginTop: 8,
   },
   nextDueText: {
     fontSize: 10,
-    color: '#94a3b8',
+    color: '#64748b',
   },
   tapToViewRow: {
     marginTop: 8,
@@ -600,16 +596,16 @@ const styles = StyleSheet.create({
   },
   tapToViewText: {
     fontSize: 10,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontWeight: '700',
   },
   empty: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 30,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginTop: 20,
   },
   emptyIcon: {
@@ -619,7 +615,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   emptyText: {
     fontSize: 11,
@@ -635,11 +631,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalContent: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -649,7 +645,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   modalSub: {
     fontSize: 11,
@@ -659,15 +655,15 @@ const styles = StyleSheet.create({
   closeModalText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   metricSummaryBox: {
     flexDirection: 'row',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     justifyContent: 'space-around',
   },
   metricSummaryCol: {
@@ -680,17 +676,17 @@ const styles = StyleSheet.create({
   metricSummaryVal: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     marginTop: 2,
   },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     textTransform: 'uppercase',
   },
   notesBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     fontSize: 12,
@@ -703,12 +699,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   compRowName: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   compRowReadings: {
     fontSize: 10,
@@ -720,12 +716,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   partItemName: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   partItemPN: {
     fontSize: 10,
@@ -733,16 +729,16 @@ const styles = StyleSheet.create({
   },
   partItemQty: {
     fontSize: 10,
-    color: '#38bdf8',
+    color: '#1d4ed8',
     marginTop: 2,
   },
   partItemTotal: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   costBox: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     marginTop: 12,
@@ -754,22 +750,22 @@ const styles = StyleSheet.create({
   },
   costLabel: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
   },
   costVal: {
     fontSize: 12,
-    color: '#f8fafc',
+    color: '#0f172a',
     fontWeight: '600',
   },
   costDivider: {
     height: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     marginVertical: 4,
   },
   grandCostLabel: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   grandCostVal: {
     fontSize: 14,
@@ -777,14 +773,14 @@ const styles = StyleSheet.create({
     color: colors.accent,
   },
   modalCloseBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 14,
   },
   modalCloseBtnText: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
   },

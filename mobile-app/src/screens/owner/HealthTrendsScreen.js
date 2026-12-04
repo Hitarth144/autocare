@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Modal,
@@ -13,6 +12,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
+import { AppIcon, Header, IconButton } from '../../components/ui';
 
 const RANGE_OPTIONS = [
   { id: '3m', label: '3 Months' },
@@ -52,16 +52,11 @@ export default function HealthTrendsScreen() {
       : 0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Health Trends Timeline</Text>
-          <Text style={styles.subtitle}>
-            Tracking verifiable physical inspection sessions over time for {car?.regNumber || 'your vehicle'}.
-          </Text>
-        </View>
+        <Header eyebrow="VEHICLE HEALTH" title="Health trends" subtitle={`Inspection progress over time for ${car?.regNumber || 'your vehicle'}.`} />
 
         {/* Vehicle Switcher Bar (if customer owns multiple cars) */}
         {vehicles.length > 1 && (
@@ -172,7 +167,7 @@ export default function HealthTrendsScreen() {
           </View>
         ) : dataPoints.length === 1 ? (
           <View style={styles.baselineCard}>
-            <Text style={styles.baselineIcon}>📍</Text>
+            <AppIcon name="map-marker-check-outline" size={26} color={colors.primary} />
             <Text style={styles.baselineTitle}>Baseline Physical Inspection Recorded</Text>
             <Text style={styles.baselineSub}>
               First certified session completed on {dataPoints[0].formattedDate} with a health score of{' '}
@@ -193,7 +188,7 @@ export default function HealthTrendsScreen() {
           </View>
         ) : (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyIcon}>📊</Text>
+            <AppIcon name="chart-line" size={26} color={colors.primary} />
             <Text style={styles.emptyTitle}>No Historical Inspections in this Period</Text>
             <Text style={styles.emptySub}>
               No verified multi-point inspections found for {car?.regNumber} within the selected "{range}" date window.
@@ -293,9 +288,7 @@ export default function HealthTrendsScreen() {
                     {new Date(selectedSession.date).toLocaleDateString('en-IN')} • Inspector {selectedSession.mechanicName}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedSession(null)}>
-                  <Text style={styles.closeModalText}>✕</Text>
-                </TouchableOpacity>
+                <IconButton name="close" accessibilityLabel="Close inspection details" onPress={() => setSelectedSession(null)} />
               </View>
 
               <ScrollView style={{ marginTop: 10, maxHeight: 360 }}>
@@ -358,14 +351,14 @@ export default function HealthTrendsScreen() {
           </View>
         </Modal>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   scroll: {
     padding: 16,
@@ -380,11 +373,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   subtitle: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
     lineHeight: 16,
   },
@@ -393,41 +386,41 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   vehPill: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginRight: 8,
   },
   vehPillActive: {
-    borderColor: '#38bdf8',
+    borderColor: '#1d4ed8',
     backgroundColor: 'rgba(2, 132, 199, 0.2)',
   },
   vehPillReg: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
   },
   vehPillRegActive: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   vehPillModel: {
     fontSize: 10,
     color: '#64748b',
   },
   vehPillModelActive: {
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   filterBar: {
     flexDirection: 'row',
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   filterPill: {
     flex: 1,
@@ -440,7 +433,7 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '600',
   },
   filterPillTextActive: {
@@ -448,11 +441,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   chartCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   chartHeaderRow: {
@@ -464,7 +457,7 @@ const styles = StyleSheet.create({
   chartHeader: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   chartSub: {
     fontSize: 11,
@@ -493,7 +486,7 @@ const styles = StyleSheet.create({
     height: 180,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   barCol: {
     alignItems: 'center',
@@ -502,18 +495,18 @@ const styles = StyleSheet.create({
   barValue: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
     marginBottom: 6,
   },
   barTrack: {
     width: 28,
     height: 120,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
     justifyContent: 'flex-end',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   barFill: {
     width: '100%',
@@ -521,7 +514,7 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     fontSize: 10,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 8,
     fontWeight: '600',
   },
@@ -538,12 +531,12 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   baselineCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   baselineIcon: {
@@ -551,13 +544,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   baselineTitle: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 15,
     fontWeight: '800',
     textAlign: 'center',
   },
   baselineSub: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 12,
     textAlign: 'center',
     marginTop: 6,
@@ -572,25 +565,25 @@ const styles = StyleSheet.create({
   },
   viewBaselineBtn: {
     marginTop: 14,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   viewBaselineText: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 12,
     fontWeight: '700',
   },
   emptyCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 30,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   emptyIcon: {
@@ -598,7 +591,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   emptyTitle: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 14,
     fontWeight: '800',
   },
@@ -611,17 +604,17 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#64748b',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   sessionCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     marginBottom: 10,
   },
   sessionTopRow: {
@@ -630,7 +623,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   sessionDate: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 14,
     fontWeight: '800',
   },
@@ -644,7 +637,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
   },
   sessionScoreText: {
     fontSize: 13,
@@ -656,10 +649,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#e2e8f0',
   },
   scoreDiffLabel: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 11,
   },
   scoreDiffVal: {
@@ -682,11 +675,11 @@ const styles = StyleSheet.create({
   infoTitle: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#1d4ed8',
   },
   infoText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 4,
     lineHeight: 16,
   },
@@ -698,11 +691,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalContent: {
-    backgroundColor: '#111827',
+    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -710,7 +703,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalTitle: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 16,
     fontWeight: '800',
   },
@@ -720,17 +713,17 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeModalText: {
-    color: '#94a3b8',
+    color: '#64748b',
     fontSize: 18,
     fontWeight: '700',
   },
   modalSummaryBox: {
     flexDirection: 'row',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#e2e8f0',
     justifyContent: 'space-around',
   },
   modalSummaryCol: {
@@ -741,20 +734,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   modalSummaryVal: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 14,
     fontWeight: '800',
     marginTop: 2,
   },
   modalSectionLabel: {
-    color: '#38bdf8',
+    color: '#1d4ed8',
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
   },
   modalNotes: {
     color: '#cbd5e1',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 8,
     fontSize: 12,
@@ -766,21 +759,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: '#e2e8f0',
   },
   compDetailName: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 12,
   },
   modalCloseBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#e2e8f0',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 14,
   },
   modalCloseBtnText: {
-    color: '#f8fafc',
+    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
   },
