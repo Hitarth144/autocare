@@ -2,8 +2,8 @@ import { Router } from 'express';
 import {
   getInspections,
   getInspectionById,
-  saveDraft,
-  submitInspection,
+  updateDraftInspection as saveDraft,
+  createInspection as submitInspection,
   amendInspection,
   voidInspection,
 } from '../controllers/inspectionController.js';
