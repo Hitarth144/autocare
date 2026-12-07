@@ -1,27 +1,24 @@
 // Calls the backend's photo damage-classification endpoint.
-// This endpoint doesn't exist on the backend yet (the DL model is still
-// being trained) — until it's live, every call below fails gracefully and
-// each photo is simply marked "Pending — model not connected yet" so the
-// rest of this screen keeps working. Once the backend route is added,
-// nothing here needs to change.
 
 // TODO: point this at the real backend once it's deployed/reachable from
 // the phone (e.g. your computer's LAN IP while developing: http://192.168.x.x:5000)
-const PREDICT_URL = 'http://localhost:5000/api/predict/damage';
+const PREDICT_URL = 'http://10.64.119.60/api/predict/damage';
 
 export async function classifyDamagePhoto(photoUri) {
   try {
+    // Convert the local photo URI into a real Blob — newer React Native
+    // (New Architecture) rejects the old { uri, name, type } shorthand with
+    // "Unsupported FormDataPart implementation", so we read the file via
+    // fetch() first and attach an actual Blob instead.
+    const fileResponse = await fetch(photoUri);
+    const fileBlob = await fileResponse.blob();
+
     const formData = new FormData();
-    formData.append('photo', {
-      uri: photoUri,
-      name: 'photo.jpg',
-      type: 'image/jpeg',
-    });
+    formData.append('photo', fileBlob, 'photo.jpg');
 
     const response = await fetch(PREDICT_URL, {
       method: 'POST',
       body: formData,
-      headers: { 'Content-Type': 'multipart/form-data' },
     });
 
     if (!response.ok) {
@@ -29,12 +26,10 @@ export async function classifyDamagePhoto(photoUri) {
     }
 
     const data = await response.json();
-    // Expected shape once the backend route exists:
-    // { label: 'dent', confidence: 0.93, all_scores: { ... } }
+    // Expected shape: { label: 'dent', confidence: 0.93, all_scores: { ... } }
     return { status: 'done', label: data.label, confidence: data.confidence };
   } catch (err) {
-    // Model/backend not reachable yet — not an error the mechanic needs to see,
-    // just means this photo isn't auto-classified yet.
+    console.error('[classifyDamagePhoto] ERROR:', err.message || err);
     return { status: 'pending', label: null, confidence: null };
   }
 }
