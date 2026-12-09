@@ -22,7 +22,7 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
   const [odometerKm, setOdometerKm] = useState(
     initialData.km !== null && initialData.km !== undefined ? String(initialData.km) : '',
   );
-  const [condition, setCondition] = useState(initialData.condition || 'unclear');
+  const [condition, setCondition] = useState(initialData.condition || (task === 'component' ? 'unclear' : ''));
   const [recommendation, setRecommendation] = useState(initialData.recommendation || '');
   const [serviceDate, setServiceDate] = useState(initialData.service_date || '');
   const [totalCost, setTotalCost] = useState(
@@ -80,7 +80,7 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
         </View>
       )}
 
-      {(confidence === 'low' || condition === 'unclear') && (
+      {(confidence === 'low' || (task === 'component' && condition === 'unclear')) && (
         <View style={styles.warnBanner}>
           <Text style={styles.warnText}>
             Photo may be unclear or low-confidence. Please verify or retake before confirming.
@@ -167,6 +167,33 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
         </View>
       )}
 
+      {task === 'damage' && (
+        <View style={styles.field}>
+          <Text style={styles.label}>Detected Vehicle Damage</Text>
+          {Array.isArray(initialData.predictions) && initialData.predictions.length > 0 ? (
+            initialData.predictions.map((prediction, index) => (
+              <View key={`${prediction.class}-${index}`} style={styles.damageRow}>
+                <View style={styles.damageCopy}>
+                  <Text style={styles.damageClass}>
+                    {String(prediction.class || 'Damage').replace(/[_-]+/g, ' ')}
+                  </Text>
+                  <Text style={styles.damageConfidence}>
+                    {Math.round((Number(prediction.confidence) || 0) * 100)}% confidence
+                  </Text>
+                </View>
+                <Text style={styles.damageBox}>
+                  Box {Math.round(prediction.x)}, {Math.round(prediction.y)} ·{' '}
+                  {Math.round(prediction.width)} × {Math.round(prediction.height)}
+                </Text>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.emptyDamage}>No damage was detected. Verify the photo before confirming.</Text>
+          )}
+          <Text style={styles.damageHint}>Please verify all detections before confirming.</Text>
+        </View>
+      )}
+
       <View style={styles.actions}>
         <TouchableOpacity style={styles.retakeBtn} onPress={onRetake}>
           <Text style={styles.retakeText}>Retake Photo</Text>
@@ -190,6 +217,13 @@ const styles = StyleSheet.create({
   warnBanner: { padding: 10, borderRadius: 10, backgroundColor: '#f43f5e15', borderWidth: 1, borderColor: colors.danger, marginBottom: 12 },
   warnText: { color: '#fda4af', fontSize: 12 },
   field: { marginBottom: 16 },
+  damageRow: { padding: 12, marginBottom: 8, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder },
+  damageCopy: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  damageClass: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700', textTransform: 'capitalize' },
+  damageConfidence: { color: colors.primaryLight, fontSize: 12, fontWeight: '700' },
+  damageBox: { marginTop: 6, color: colors.textMuted, fontSize: 12 },
+  emptyDamage: { color: colors.text, fontSize: 13, lineHeight: 19 },
+  damageHint: { marginTop: 8, color: colors.textMuted, fontSize: 12 },
   label: { fontSize: 12, fontWeight: '700', color: colors.textMuted, marginBottom: 6, textTransform: 'uppercase' },
   input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 14 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

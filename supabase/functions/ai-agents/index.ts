@@ -5,7 +5,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const VALID_TASKS = ['component', 'odometer', 'plate', 'advice', 'bill'] as const;
+const VALID_TASKS = ['component', 'odometer', 'plate', 'advice', 'bill', 'damage'] as const;
 const VALID_COMPONENTS = ['tyre', 'headlight', 'windshield', 'body_panel', 'battery_terminal'] as const;
 const VALID_CONDITIONS = ['good', 'warning', 'critical', 'unclear'] as const;
 const VALID_CONFIDENCE = ['low', 'medium', 'high'] as const;
@@ -104,10 +104,6 @@ Deno.serve(async (req) => {
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY') || '';
     const geminiModel = Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash';
 
-    if (!geminiApiKey) {
-      return errorResponse(task, 'GEMINI_API_KEY secret is not configured.', 500);
-    }
-
     // Create Supabase client with caller's JWT so RLS and Storage policies apply
     const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
@@ -138,13 +134,21 @@ Deno.serve(async (req) => {
       return errorResponse(task, `Invalid task "${task}". Expected one of: ${VALID_TASKS.join(', ')}.`, 400);
     }
 
+    const roboflowApiKey = Deno.env.get('ROBOFLOW_API_KEY') || '';
+    if (task === 'damage' && !roboflowApiKey) {
+      return errorResponse(task, 'ROBOFLOW_API_KEY secret is not configured.', 500);
+    }
+    if (task !== 'damage' && !geminiApiKey) {
+      return errorResponse(task, 'GEMINI_API_KEY secret is not configured.', 500);
+    }
+
     if (task === 'component' && !VALID_COMPONENTS.includes(component as typeof VALID_COMPONENTS[number])) {
       return errorResponse(task, `Invalid component "${component}".`, 400);
     }
 
-    const parts: Array<Record<string, unknown>> = [{ text: buildPrompt(task, component, items) }];
-
     // Download image from private bucket using caller's token for image-based tasks
+    let imageMimeType = '';
+    let imageBase64 = '';
     if (task !== 'advice') {
       if (!imagePath) {
         return errorResponse(task, 'image_path is required for this task.', 400);
@@ -158,13 +162,77 @@ Deno.serve(async (req) => {
         return errorResponse(task, `Could not read image from storage: ${downloadErr?.message || 'not found'}`, 400);
       }
 
-      const mimeType = fileBlob.type || 'image/jpeg';
-      if (!mimeType.startsWith('image/')) {
-        return errorResponse(task, `Invalid image mime type: ${mimeType}`, 400);
+      imageMimeType = fileBlob.type || 'image/jpeg';
+      if (!imageMimeType.startsWith('image/')) {
+        return errorResponse(task, `Invalid image mime type: ${imageMimeType}`, 400);
       }
 
-      const base64Data = toBase64(await fileBlob.arrayBuffer());
-      parts.push({ inline_data: { mime_type: mimeType, data: base64Data } });
+      imageBase64 = toBase64(await fileBlob.arrayBuffer());
+    }
+
+    if (task === 'damage') {
+      // Roboflow's hosted model endpoint accepts the image as an x-www-form-urlencoded
+      // base64 body. Keep credentials in the Authorization header, never in the URL.
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
+      let roboflowRes: Response;
+      try {
+        roboflowRes = await fetch(
+          'https://serverless.roboflow.com/vehicle-damage-detection-nuiry/2',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${roboflowApiKey}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: imageBase64,
+            signal: controller.signal,
+          },
+        );
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!roboflowRes.ok) {
+        const errText = await roboflowRes.text();
+        return errorResponse(task, `Roboflow API error (${roboflowRes.status}): ${errText.slice(0, 200)}`, 502);
+      }
+
+      const roboflowJson = await roboflowRes.json();
+      const predictions = Array.isArray(roboflowJson?.predictions)
+        ? roboflowJson.predictions.filter((prediction: Record<string, unknown>) =>
+          typeof prediction.class === 'string' &&
+          typeof prediction.confidence === 'number' &&
+          Number.isFinite(prediction.confidence) &&
+          ['x', 'y', 'width', 'height'].every((key) =>
+            typeof prediction[key] === 'number' && Number.isFinite(prediction[key])
+          )
+        )
+        : [];
+      const topConfidence = predictions.reduce(
+        (max: number, prediction: Record<string, number>) => Math.max(max, prediction.confidence),
+        0,
+      );
+      const confidence = topConfidence >= 0.85 ? 'high' : topConfidence >= 0.55 ? 'medium' : 'low';
+
+      return jsonResponse({
+        ok: true,
+        task,
+        data: {
+          predictions,
+          image: {
+            width: Number.isFinite(roboflowJson?.image?.width) ? roboflowJson.image.width : null,
+            height: Number.isFinite(roboflowJson?.image?.height) ? roboflowJson.image.height : null,
+          },
+        },
+        confidence,
+        error: null,
+      });
+    }
+
+    const parts: Array<Record<string, unknown>> = [{ text: buildPrompt(task, component, items) }];
+    if (task !== 'advice') {
+      parts.push({ inline_data: { mime_type: imageMimeType, data: imageBase64 } });
     }
 
     // Call Gemini API with 20s timeout
@@ -254,7 +322,8 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true, task, data, confidence, error: null });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      return errorResponse(task, 'AI request timed out after 20 seconds.', 504);
+      const timeoutSeconds = task === 'damage' ? 45 : 20;
+      return errorResponse(task, `AI request timed out after ${timeoutSeconds} seconds.`, 504);
     }
     return errorResponse(task, err instanceof Error ? err.message : 'Unexpected error.', 500);
   }

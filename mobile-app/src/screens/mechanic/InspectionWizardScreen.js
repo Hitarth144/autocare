@@ -15,6 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
 import { AppIcon, IconButton } from '../../components/ui';
+import CaptureFlow from '../../features/capture/CaptureFlow';
 
 const COMPONENTS_LIST = [
   { id: 'ENGINE', name: 'Engine', label: 'Engine', icon: 'engine' },
@@ -44,6 +45,8 @@ export default function InspectionWizardScreen({ route, navigation }) {
 
   // Review & Submit Modal
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showDamageCapture, setShowDamageCapture] = useState(false);
+  const [damageAssessment, setDamageAssessment] = useState(null);
 
   // Active Components Toggles (Mechanic can inspect all 8 or select specific ones)
   const [inspectedMap, setInspectedMap] = useState({
@@ -135,6 +138,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
         setRegNumber(rec.regNumber);
         setOdometerKm(String(rec.odometerKm || ''));
         setRemarks(rec.notes || '');
+        setDamageAssessment(rec.damageAssessment || null);
 
         if (rec.components) {
           const map = {};
@@ -240,6 +244,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
           odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
           notes: remarks,
           components,
+          damageAssessment,
         },
         { id: user?.mechanicId || '1001', name: user?.name || 'Mechanic' }
       );
@@ -275,6 +280,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
         odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
         notes: remarks,
         components,
+        damageAssessment,
         amendedFromId: amendedFromId || null,
         amendReason: amendReason || null,
       };
@@ -328,6 +334,24 @@ export default function InspectionWizardScreen({ route, navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {!submittedResult && (
+          <TouchableOpacity
+            style={styles.damageAction}
+            onPress={() => setShowDamageCapture(true)}
+            activeOpacity={0.82}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.damageActionTitle}>Vehicle Damage Detection</Text>
+              <Text style={styles.damageActionSub}>
+                {damageAssessment
+                  ? `${damageAssessment.predictions?.length || 0} detections reviewed · tap to rescan`
+                  : 'Capture a photo and review AI findings'}
+              </Text>
+            </View>
+            <Text style={styles.damageActionArrow}>›</Text>
+          </TouchableOpacity>
+        )}
+
         {submittedResult ? (
           <View style={styles.successCard}>
             <View style={styles.successBadge}>
@@ -968,6 +992,24 @@ export default function InspectionWizardScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={showDamageCapture} animationType="slide" onRequestClose={() => setShowDamageCapture(false)}>
+        <CaptureFlow
+          task="damage"
+          vehicleId={selectedVehicleId}
+          inspectionId={draftId || `draft-${selectedVehicleId || 'vehicle'}`}
+          onConfirm={(result) => {
+            setDamageAssessment({
+              ...result.data,
+              confidence: result.confidence,
+              image_path: result.image_path,
+              reviewed_at: new Date().toISOString(),
+            });
+            setShowDamageCapture(false);
+          }}
+          onCancel={() => setShowDamageCapture(false)}
+        />
+      </Modal>
     </View>
   );
 }
@@ -986,6 +1028,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
   },
+  damageAction: {
+    minHeight: 68,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  damageActionTitle: { color: '#0f172a', fontSize: 14, fontWeight: '800' },
+  damageActionSub: { color: '#64748b', fontSize: 12, marginTop: 4 },
+  damageActionArrow: { color: '#2563eb', fontSize: 28, paddingLeft: 12 },
   backTouch: {
     paddingVertical: 6,
     paddingHorizontal: 8,

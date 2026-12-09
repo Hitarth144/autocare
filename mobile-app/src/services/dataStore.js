@@ -1264,7 +1264,7 @@ export const dataStore = {
   },
 
   saveInspectionDraft(draftData, actor = { id: '1001', name: 'Ramesh Patel' }) {
-    const { id, vehicleId, odometerKm, notes, components = [] } = draftData;
+    const { id, vehicleId, odometerKm, notes, components = [], damageAssessment = null } = draftData;
     const vehicle = this.getVehicleById(vehicleId);
     if (!vehicle) throw new Error('Vehicle not found.');
 
@@ -1290,6 +1290,7 @@ export const dataStore = {
       criticalCount: 0,
       warningCount: 0,
       components,
+      damageAssessment,
       alerts: [],
       recommendations: [],
       updatedAt: new Date().toISOString(),
@@ -1316,7 +1317,16 @@ export const dataStore = {
   },
 
   finalizeInspection(data, actor = { id: '1001', name: 'Ramesh Patel' }) {
-    const { id, vehicleId, odometerKm, notes, components = [], amendedFromId = null, amendReason = null } = data;
+    const {
+      id,
+      vehicleId,
+      odometerKm,
+      notes,
+      components = [],
+      damageAssessment = null,
+      amendedFromId = null,
+      amendReason = null,
+    } = data;
     const vehicle = this.getVehicleById(vehicleId);
     if (!vehicle) throw new Error('Vehicle not found.');
 
@@ -1457,6 +1467,7 @@ export const dataStore = {
       criticalCount: criticalCount + alerts.length,
       warningCount,
       components: processedComponents,
+      damageAssessment,
       alerts,
       recommendations,
       amendedFromId: amendedFromId || null,
