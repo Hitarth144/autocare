@@ -49,18 +49,55 @@ export function Header({ title, subtitle, eyebrow, right, style }) {
   );
 }
 
-export function Button({ title, onPress, variant = 'primary', icon, loading = false, disabled = false, style, textStyle }) {
+const BUTTON_VARIANTS = ['primary', 'secondary', 'danger', 'ghost'];
+
+export function Button({
+  title,
+  label,
+  children,
+  onPress,
+  variant = 'primary',
+  icon,
+  loading = false,
+  disabled = false,
+  style,
+  textStyle,
+  accessibilityLabel,
+}) {
+  // FIX: pehle sirf `title` padha jaata tha, isliye `label="Camera"` wale buttons khaali dikhte the.
+  // Ab title, label aur children teeno support hain.
+  const text = title ?? label ?? (typeof children === 'string' ? children : null);
+  const safeVariant = BUTTON_VARIANTS.includes(variant) ? variant : 'primary';
   const unavailable = disabled || loading;
+  const textColor = styles[`buttonText_${safeVariant}`].color;
+
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || (typeof text === 'string' ? text : undefined)}
       accessibilityState={{ disabled: unavailable, busy: loading }}
       disabled={unavailable}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, styles[`button_${variant}`], pressed && !unavailable && styles.buttonPressed, unavailable && styles.buttonDisabled, style]}
+      style={({ pressed }) => [
+        styles.button,
+        styles[`button_${safeVariant}`],
+        pressed && !unavailable && styles.buttonPressed,
+        unavailable && styles.buttonDisabled,
+        style,
+      ]}
     >
-      {loading ? <ActivityIndicator size="small" color={variant === 'primary' || variant === 'danger' ? theme.colors.white : theme.colors.primary} /> : icon ? <AppIcon name={icon} size={18} color={styles[`buttonText_${variant}`].color} /> : null}
-      <Text style={[styles.buttonText, styles[`buttonText_${variant}`], textStyle]}>{title}</Text>
+      {loading ? (
+        <ActivityIndicator size="small" color={textColor} />
+      ) : icon ? (
+        <AppIcon name={icon} size={18} color={textColor} />
+      ) : null}
+      {text != null ? (
+        <Text numberOfLines={1} style={[styles.buttonText, styles[`buttonText_${safeVariant}`], textStyle]}>
+          {text}
+        </Text>
+      ) : (
+        typeof children !== 'string' && children
+      )}
     </Pressable>
   );
 }
@@ -88,10 +125,11 @@ export function StatCard({ label, value, icon, tone = 'primary', detail, style }
 }
 
 export function Badge({ label, tone = 'neutral', icon }) {
+  const safeTone = styles[`badge_${tone}`] ? tone : 'neutral';
   return (
-    <View style={[styles.badge, styles[`badge_${tone}`]]}>
-      {icon ? <AppIcon name={icon} size={13} color={styles[`badgeText_${tone}`].color} /> : null}
-      <Text style={[styles.badgeText, styles[`badgeText_${tone}`]]}>{label}</Text>
+    <View style={[styles.badge, styles[`badge_${safeTone}`]]}>
+      {icon ? <AppIcon name={icon} size={13} color={styles[`badgeText_${safeTone}`].color} /> : null}
+      <Text style={[styles.badgeText, styles[`badgeText_${safeTone}`]]}>{label}</Text>
     </View>
   );
 }
@@ -145,16 +183,20 @@ const styles = StyleSheet.create({
   eyebrow: { color: theme.colors.primary, fontSize: theme.typography.micro, fontWeight: '800', letterSpacing: 1, marginBottom: 4 },
   headerTitle: { color: theme.colors.text, fontSize: theme.typography.display, fontWeight: '800', letterSpacing: -0.5 },
   headerSubtitle: { color: theme.colors.textSecondary, fontSize: theme.typography.body, marginTop: 4, lineHeight: 20 },
+
   button: { minHeight: 48, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm },
   button_primary: { backgroundColor: theme.colors.primary },
   button_secondary: { backgroundColor: theme.colors.primarySoft, borderWidth: 1, borderColor: '#DBEAFE' },
   button_danger: { backgroundColor: theme.colors.danger },
+  button_ghost: { backgroundColor: 'transparent' },
   buttonPressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { fontSize: theme.typography.body, fontWeight: '700' },
   buttonText_primary: { color: theme.colors.white },
   buttonText_secondary: { color: theme.colors.primaryDark },
   buttonText_danger: { color: theme.colors.white },
+  buttonText_ghost: { color: theme.colors.textSecondary },
+
   card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.lg, marginBottom: theme.spacing.md, shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
   cardPressed: { opacity: 0.92 },
   cardContent: { padding: theme.spacing.md },

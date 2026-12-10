@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
 import { dataStore } from '../../services/dataStore';
 import { theme } from '../../theme';
@@ -10,6 +11,105 @@ export default function MechanicDashboard({ navigation }) {
   const mechanicCode = user?.mechanicId || user?.code || '1001';
   const [, setRefreshKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);
+  const [damageImageUri, setDamageImageUri] = useState(null);
+  const [damageImageBase64, setDamageImageBase64] = useState(null);
+  const [damageLoading, setDamageLoading] = useState(false);
+  const [damageError, setDamageError] = useState('');
+  const [damageResult, setDamageResult] = useState(null);
+
+  const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+
+  const pickDamageImage = async (useCamera) => {
+    setDamageError('');
+    try {
+      console.log(`[DamageTest] Requesting ${useCamera ? 'camera' : 'gallery'} permission...`);
+      const perm = useCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!perm.granted) {
+        setDamageError(
+          useCamera
+            ? 'Camera permission is required to capture a vehicle photo.'
+            : 'Gallery permission is required to select a vehicle photo.',
+        );
+        return;
+      }
+
+      const options = {
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      };
+
+      const picked = useCamera
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+
+      if (picked.canceled || !picked.assets?.[0]) {
+        console.log('[DamageTest] Image selection cancelled.');
+        return;
+      }
+
+      const asset = picked.assets[0];
+      console.log('[DamageTest] Image selected:', { uri: asset.uri, base64Length: asset.base64?.length || 0 });
+      setDamageImageUri(asset.uri);
+      setDamageImageBase64(asset.base64 || null);
+      setDamageResult(null);
+    } catch (err) {
+      console.error('[DamageTest] Image selection error:', err);
+      setDamageError(err.message || 'Could not select image.');
+    }
+  };
+
+  const analyzeDamage = async () => {
+    if (!damageImageUri || !damageImageBase64) {
+      setDamageError('Could not read the selected image. Please choose it again.');
+      return;
+    }
+    setDamageError('');
+    setDamageLoading(true);
+    try {
+      const endpoint = `${BACKEND_URL}/api/damage/detect`;
+      console.log('[DamageTest] Sending imageBase64 directly to Express backend:', endpoint);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: damageImageBase64 }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        console.error('[DamageTest] Backend / Roboflow inference error:', data);
+        throw new Error(data.message || 'Damage detection failed.');
+      }
+
+      console.log('[DamageTest] Roboflow inference succeeded:', {
+        detectedCount: data.detectedCount,
+        topConfidence: data.topConfidence,
+      });
+      setDamageResult(data);
+    } catch (err) {
+      console.error('[DamageTest] Request failed:', err);
+      setDamageError(err.message || 'Could not connect to the Express damage detection backend.');
+    } finally {
+      setDamageLoading(false);
+    }
+  };
+
+  const resetDamageTest = () => {
+    setDamageImageUri(null);
+    setDamageImageBase64(null);
+    setDamageResult(null);
+    setDamageError('');
+  };
+
+  const damagePredictions = Array.isArray(damageResult?.predictions) ? damageResult.predictions : [];
+  const topDamageConfidence = damagePredictions.reduce(
+    (max, prediction) => Math.max(max, Number(prediction.confidence) || 0),
+    0,
+  );
 
   useEffect(() => {
     const unsub = dataStore.subscribe(() => setRefreshKey((key) => key + 1));
@@ -83,6 +183,96 @@ export default function MechanicDashboard({ navigation }) {
               </Card>
             ))}
           </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Vehicle Damage AI Model Testing</Text>
+          <Card style={styles.listCard}>
+            <Text style={styles.listDetail}>
+              Select or capture a car photo to test Roboflow detection (vehicle-damage-detection-nuiry/2).
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Camera"
+                  variant="secondary"
+                  onPress={() => pickDamageImage(true)}
+                  disabled={damageLoading}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Gallery"
+                  variant="secondary"
+                  onPress={() => pickDamageImage(false)}
+                  disabled={damageLoading}
+                />
+              </View>
+            </View>
+            {damageError ? (
+              <Text style={{ color: theme.colors.danger, fontSize: 12, marginTop: 10 }}>{damageError}</Text>
+            ) : null}
+            {damageImageUri && (
+              <View style={{ marginTop: 12, gap: 10 }}>
+                <Image
+                  source={{ uri: damageImageUri }}
+                  style={{ width: '100%', height: 180, borderRadius: 10 }}
+                  resizeMode="cover"
+                />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label={damageLoading ? 'Analyzing...' : 'Analyze Damage'}
+                      onPress={analyzeDamage}
+                      disabled={damageLoading}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label="Retest"
+                      variant="secondary"
+                      onPress={resetDamageTest}
+                      disabled={damageLoading}
+                    />
+                  </View>
+                </View>
+              </View>
+            )}
+            {damageLoading && (
+              <View style={{ marginTop: 12, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              </View>
+            )}
+            {damageResult && (
+              <View style={{ marginTop: 12, gap: 6 }}>
+                <Text style={styles.listTitle}>
+                  {damagePredictions.length
+                    ? `${damagePredictions.length} damage ${damagePredictions.length === 1 ? 'region' : 'regions'} detected`
+                    : 'No damage detected'}
+                </Text>
+                <Text style={styles.listDetail}>
+                  Top confidence: {Math.round(topDamageConfidence * 100)}% · Model: vehicle-damage-detection-nuiry/2
+                </Text>
+                {damagePredictions.map((p, idx) => (
+                  <View key={`${p.class}-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5 }}>
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 13, textTransform: 'capitalize' }}>
+                        {String(p.class || 'Damage').replace(/[_-]+/g, ' ')}
+                      </Text>
+                      <Text style={styles.listMeta}>
+                        Box {Math.round(Number(p.x) || 0)}, {Math.round(Number(p.y) || 0)} ·{' '}
+                        {Math.round(Number(p.width) || 0)} × {Math.round(Number(p.height) || 0)}
+                      </Text>
+                    </View>
+                    <Badge
+                      label={`${Math.round((Number(p.confidence) || 0) * 100)}%`}
+                      tone={p.confidence >= 0.7 ? 'danger' : p.confidence >= 0.4 ? 'warning' : 'neutral'}
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
         </View>
 
         <View style={styles.section}>

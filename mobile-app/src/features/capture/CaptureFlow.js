@@ -27,6 +27,7 @@ export default function CaptureFlow({
 }) {
   const [step, setStep] = useState('capture'); // 'capture' | 'preview' | 'processing' | 'review'
   const [photoUri, setPhotoUri] = useState(null);
+  const [photoBase64, setPhotoBase64] = useState(null);
   const [imagePath, setImagePath] = useState(null);
   const [aiResult, setAiResult] = useState(null);
   const [error, setError] = useState('');
@@ -51,6 +52,7 @@ export default function CaptureFlow({
         mediaTypes: ['images'],
         allowsEditing: true,
         quality: 0.7, // Compresses image before upload
+        base64: task === 'damage',
       };
 
       const result = useCamera
@@ -61,7 +63,17 @@ export default function CaptureFlow({
         return;
       }
 
-      setPhotoUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      setPhotoUri(asset.uri);
+      setPhotoBase64(task === 'damage' ? asset.base64 || null : null);
+      if (task === 'damage') {
+        console.info('[DamageDetection] Image selected');
+        console.info('[DamageDetection] Image URI received:', asset.uri);
+        console.info(`[DamageDetection] Base64 conversion ${asset.base64 ? 'completed' : 'failed'}`);
+        if (asset.base64) {
+          console.info(`[DamageDetection] Image size: ${Math.floor((asset.base64.length * 3) / 4)} bytes`);
+        }
+      }
       setStep('preview');
     } catch (err) {
       setError(err.message || 'Could not capture image.');
@@ -72,30 +84,68 @@ export default function CaptureFlow({
     setError('');
     setStep('processing');
     try {
-      let uploadedPath = null;
-      if (!mockMode) {
-        uploadedPath = await uploadInspectionPhoto({
-          uri: photoUri,
-          vehicleId,
-          inspectionId,
-          fileName: `${task}-${component || 'photo'}-${Date.now()}`,
+      let ai;
+      if (task === 'damage') {
+        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+        if (!backendUrl) {
+          throw new Error('Set EXPO_PUBLIC_BACKEND_URL in mobile-app/.env to the reachable backend URL.');
+        }
+        if (!photoBase64) {
+          throw new Error('Could not convert the selected photo. Please select it again.');
+        }
+
+        setImagePath(null);
+        console.info('[DamageDetection] Express API request started');
+        const response = await fetch(`${backendUrl}/api/damage/detect`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: photoBase64 }),
         });
+        console.info(`[DamageDetection] Backend response status: ${response.status}`);
+
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.success) {
+          throw new Error(payload?.message || `Damage detection failed (HTTP ${response.status}).`);
+        }
+
+        const predictions = Array.isArray(payload.predictions) ? payload.predictions : [];
+        console.info(`[DamageDetection] Predictions received: ${predictions.length}`);
+        const topConfidence = Number(payload.topConfidence) || 0;
+        ai = {
+          ok: true,
+          task,
+          data: { ...payload, predictions },
+          confidence: topConfidence >= 85 ? 'high' : topConfidence >= 50 ? 'medium' : 'low',
+          error: null,
+        };
       } else {
-        uploadedPath = `${vehicleId || 'mock'}/${inspectionId || 'mock'}/${task}.jpg`;
+        let uploadedPath = null;
+        if (!mockMode) {
+          uploadedPath = await uploadInspectionPhoto({
+            uri: photoUri,
+            vehicleId,
+            inspectionId,
+            fileName: `${task}-${component || 'photo'}-${Date.now()}`,
+          });
+        } else {
+          uploadedPath = `${vehicleId || 'mock'}/${inspectionId || 'mock'}/${task}.jpg`;
+        }
+
+        setImagePath(uploadedPath);
+        ai = await invokeAiAgent({
+          task,
+          imagePath: uploadedPath,
+          component,
+          mockMode,
+        });
       }
-
-      setImagePath(uploadedPath);
-
-      const ai = await invokeAiAgent({
-        task,
-        imagePath: uploadedPath,
-        component,
-        mockMode,
-      });
 
       setAiResult(ai);
       setStep('review');
     } catch (err) {
+      if (task === 'damage') {
+        console.error('[DamageDetection] Inference failure details:', err?.message || err);
+      }
       setError(err.message || 'Network or upload error. Please check your connection and retry.');
       setStep('preview');
     }
@@ -111,6 +161,7 @@ export default function CaptureFlow({
         onConfirm={onConfirm}
         onRetake={() => {
           setPhotoUri(null);
+          setPhotoBase64(null);
           setAiResult(null);
           setStep('capture');
         }}
@@ -160,6 +211,7 @@ export default function CaptureFlow({
               style={styles.secondaryBtn}
               onPress={() => {
                 setPhotoUri(null);
+                setPhotoBase64(null);
                 setStep('capture');
               }}
             >
@@ -175,7 +227,9 @@ export default function CaptureFlow({
       {step === 'processing' && (
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Uploading photo & running AI agent...</Text>
+          <Text style={styles.loadingText}>
+            {task === 'damage' ? 'Analyzing vehicle damage...' : 'Uploading photo & running AI agent...'}
+          </Text>
         </View>
       )}
     </View>

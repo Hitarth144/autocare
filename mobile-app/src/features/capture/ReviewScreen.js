@@ -15,6 +15,10 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
   const initialData = aiResult?.data || {};
   const confidence = aiResult?.confidence || 'low';
   const isMock = Boolean(aiResult?.isMock);
+  const asPercent = (value) => {
+    const number = Number(value) || 0;
+    return Math.round(number <= 1 ? number * 100 : number);
+  };
 
   const [registrationNumber, setRegistrationNumber] = useState(
     initialData.registration_number || '',
@@ -170,6 +174,10 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
       {task === 'damage' && (
         <View style={styles.field}>
           <Text style={styles.label}>Detected Vehicle Damage</Text>
+          {!!initialData.summary && <Text style={styles.damageHint}>{initialData.summary}</Text>}
+          {initialData.topConfidence !== undefined && (
+            <Text style={styles.damageHint}>Top confidence: {asPercent(initialData.topConfidence)}%</Text>
+          )}
           {Array.isArray(initialData.predictions) && initialData.predictions.length > 0 ? (
             initialData.predictions.map((prediction, index) => (
               <View key={`${prediction.class}-${index}`} style={styles.damageRow}>
@@ -178,7 +186,7 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
                     {String(prediction.class || 'Damage').replace(/[_-]+/g, ' ')}
                   </Text>
                   <Text style={styles.damageConfidence}>
-                    {Math.round((Number(prediction.confidence) || 0) * 100)}% confidence
+                    {asPercent(prediction.confidence)}% confidence
                   </Text>
                 </View>
                 <Text style={styles.damageBox}>

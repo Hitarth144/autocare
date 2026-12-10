@@ -4,6 +4,16 @@
     "slug": "auto-care-intelligence",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark"
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Auto Care Intelligence to select vehicle photos for damage analysis.",
+          "cameraPermission": "Allow Auto Care Intelligence to capture vehicle photos for damage analysis.",
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

@@ -31,7 +31,7 @@ export async function uploadInspectionPhoto({ uri, vehicleId, inspectionId, file
  * Calls the `ai-agents` Supabase Edge Function, or returns clearly labelled
  * mock data when `mockMode` is explicitly enabled (off by default).
  */
-export async function invokeAiAgent({ task, imagePath, component, items = [], mockMode = false }) {
+export async function invokeAiAgent({ task, imagePath, imageBase64, component, items = [], mockMode = false }) {
   if (mockMode) {
     return getMockAiResponse({ task, component });
   }
@@ -40,6 +40,7 @@ export async function invokeAiAgent({ task, imagePath, component, items = [], mo
     body: {
       task,
       image_path: imagePath || '',
+      ...(imageBase64 ? { image_base64: imageBase64 } : {}),
       component: component || '',
       items,
     },
