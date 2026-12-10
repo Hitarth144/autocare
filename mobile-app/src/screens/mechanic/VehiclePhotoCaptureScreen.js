@@ -10,7 +10,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { pickVehiclePhotos } from '../../services/photoPicker';
 import { colors } from '../../theme/colors';
 import { dataStore } from '../../services/dataStore';
 import { classifyDamagePhoto } from '../../services/damagePredictionClient';
@@ -25,22 +25,10 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
   const [photos, setPhotos] = useState([]);
 
   const addPhoto = async (fromCamera) => {
-    const permission = fromCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const assets = await pickVehiclePhotos(fromCamera);
+    if (assets.length === 0) return;
 
-    if (!permission.granted) {
-      Alert.alert('Permission needed', 'Camera/photo access is required to attach vehicle photos.');
-      return;
-    }
-
-    const result = fromCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.7 })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, allowsMultipleSelection: true });
-
-    if (result.canceled) return;
-
-    const newEntries = result.assets.map((asset) => ({
+    const newEntries = assets.map((asset) => ({
       uri: asset.uri,
       angle: ANGLE_SUGGESTIONS[photos.length % ANGLE_SUGGESTIONS.length],
       status: 'classifying',

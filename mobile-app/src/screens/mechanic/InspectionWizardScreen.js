@@ -102,6 +102,11 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const [chargingRateVolts, setChargingRateVolts] = useState('14.2');
   const [wiringCondition, setWiringCondition] = useState('Intact, No Damage');
 
+  // General Vehicle Condition (reported symptoms, not tied to one component --
+  // see claude/ml-health-engine-design.md section 16.8)
+  const [vibrationReported, setVibrationReported] = useState(false);
+  const [unusualNoiseReported, setUnusualNoiseReported] = useState(false);
+
   // Technician Remarks
   const [remarks, setRemarks] = useState(
     'Complete multi-point vehicle inspection verified according to manufacturer parameters.'
@@ -137,6 +142,11 @@ export default function InspectionWizardScreen({ route, navigation }) {
         setRegNumber(rec.regNumber);
         setOdometerKm(String(rec.odometerKm || ''));
         setRemarks(rec.notes || '');
+
+        if (rec.generalCondition) {
+          setVibrationReported(Boolean(rec.generalCondition.vibrationReported));
+          setUnusualNoiseReported(Boolean(rec.generalCondition.unusualNoiseReported));
+        }
 
         if (rec.components) {
           const map = {};
@@ -226,6 +236,13 @@ export default function InspectionWizardScreen({ route, navigation }) {
     });
   };
 
+  // General Vehicle Condition payload (not tied to one component -- see
+  // claude/ml-health-engine-design.md section 16.8)
+  const buildGeneralConditionPayload = () => ({
+    vibrationReported,
+    unusualNoiseReported,
+  });
+
   // Save Draft
   const handleSaveDraft = () => {
     if (!selectedVehicleId) {
@@ -242,6 +259,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
           odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
           notes: remarks,
           components,
+          generalCondition: buildGeneralConditionPayload(),
         },
         { id: user?.mechanicId || '1001', name: user?.name || 'Mechanic' }
       );
@@ -277,6 +295,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
         odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
         notes: remarks,
         components,
+        generalCondition: buildGeneralConditionPayload(),
         amendedFromId: amendedFromId || null,
         amendReason: amendReason || null,
       };
@@ -883,6 +902,34 @@ export default function InspectionWizardScreen({ route, navigation }) {
               )}
             </View>
 
+            {/* General Vehicle Condition Card (not tied to one component) */}
+            <View style={styles.card}>
+              <Text style={styles.cardHeader}>General Vehicle Condition</Text>
+              <Text style={styles.generalConditionHint}>
+                Reported symptoms, not measured readings. These raise a flag for closer inspection but do not change the health score itself.
+              </Text>
+              <TouchableOpacity
+                style={[styles.hazardToggle, vibrationReported && styles.hazardToggleWarning]}
+                onPress={() => setVibrationReported((v) => !v)}
+              >
+                <Text style={styles.hazardToggleText}>
+                  {vibrationReported
+                    ? '⚠️ Vibration Reported While Driving'
+                    : '✓ No Vibration Reported'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.hazardToggle, unusualNoiseReported && styles.hazardToggleWarning, { marginTop: 8 }]}
+                onPress={() => setUnusualNoiseReported((v) => !v)}
+              >
+                <Text style={styles.hazardToggleText}>
+                  {unusualNoiseReported
+                    ? '⚠️ Unusual Noise Reported'
+                    : '✓ No Unusual Noise Reported'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             {/* Overall Remarks Card */}
             <View style={styles.card}>
               <Text style={styles.cardHeader}>Certified Technician Remarks</Text>
@@ -1302,10 +1349,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#f43f5e20',
     borderColor: '#f43f5e50',
   },
+  hazardToggleWarning: {
+    backgroundColor: '#f59e0b20',
+    borderColor: '#f59e0b50',
+  },
   hazardToggleText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#f8fafc',
+  },
+  generalConditionHint: {
+    fontSize: 10.5,
+    color: '#94a3b8',
+    marginBottom: 10,
+    lineHeight: 14,
   },
   uninspectedBox: {
     backgroundColor: '#090d16',

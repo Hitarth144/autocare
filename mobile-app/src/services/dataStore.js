@@ -807,6 +807,14 @@ export const dataStore = {
       variant: (data.variant || '').trim(),
       year: parseInt(data.year, 10) || new Date().getFullYear(),
       fuelType: data.fuelType || 'Petrol',
+      // Used by the health-score ML engine to judge brake pad wear relative
+      // to this vehicle's own OEM spec instead of a flat number for every
+      // car (Hatchback/Sedan/SUV -- see ml-health-engine-design.md section 16.5).
+      vehicleClass: data.vehicleClass || 'Sedan',
+      // Used by the health-score ML engine as a wear-rate context signal --
+      // highway driving wears brakes/tyres/suspension faster than city
+      // driving (City/Highway/Mixed -- see ml-health-engine-design.md section 16.8).
+      usageType: data.usageType || 'City',
       odometerKm: parseInt(data.odometerKm, 10) || 0,
       isArchived: false,
       archiveReason: null,
@@ -1392,7 +1400,7 @@ export const dataStore = {
   },
 
   saveInspectionDraft(draftData, actor = { id: '1001', name: 'Ramesh Patel' }) {
-    const { id, vehicleId, odometerKm, notes, components = [] } = draftData;
+    const { id, vehicleId, odometerKm, notes, components = [], generalCondition = null } = draftData;
     const vehicle = this.getVehicleById(vehicleId);
     if (!vehicle) throw new Error('Vehicle not found.');
 
@@ -1418,6 +1426,7 @@ export const dataStore = {
       criticalCount: 0,
       warningCount: 0,
       components,
+      generalCondition,
       alerts: [],
       recommendations: [],
       updatedAt: new Date().toISOString(),
@@ -1444,7 +1453,16 @@ export const dataStore = {
   },
 
   finalizeInspection(data, actor = { id: '1001', name: 'Ramesh Patel' }) {
-    const { id, vehicleId, odometerKm, notes, components = [], amendedFromId = null, amendReason = null } = data;
+    const {
+      id,
+      vehicleId,
+      odometerKm,
+      notes,
+      components = [],
+      generalCondition = null,
+      amendedFromId = null,
+      amendReason = null,
+    } = data;
     const vehicle = this.getVehicleById(vehicleId);
     if (!vehicle) throw new Error('Vehicle not found.');
 
@@ -1560,6 +1578,61 @@ export const dataStore = {
       };
     });
 
+    // General Condition (reported symptoms) -- soft, reported observations,
+    // not measured thresholds. Flagged as WARNING (not CRITICAL) and kept
+    // out of the weighted health score entirely, same as the real backend's
+    // safetyEngine.js/recommendationEngine.js (see
+    // ml-health-engine-design.md section 16.8).
+    if (generalCondition && generalCondition.vibrationReported) {
+      alerts.push({
+        id: `alt-${Date.now()}-vib`,
+        component: 'GENERAL',
+        severity: 'WARNING',
+        title: 'Vibration Reported While Driving',
+        description: 'Vibration was reported during this inspection. Possible causes include wheel balance, tyre condition, brake rotor runout, or suspension wear.',
+        actionRequired: 'Perform wheel balancing/alignment check and inspect brakes and suspension for the reported vibration.',
+      });
+      recommendations.push({
+        id: `rec-${Date.now()}-vib`,
+        vehicleId: vehicle.id,
+        component: 'GENERAL',
+        title: 'Investigate Reported Vibration',
+        detectedFinding: 'Vibration reported while driving.',
+        simpleExplanation: 'You or the mechanic reported vibration while driving this vehicle.',
+        whyItMatters: 'Vibration can indicate wheel balance, tyre, brake rotor, or suspension issues that worsen over time.',
+        recommendedAction: 'Check wheel balance/alignment and inspect brakes and suspension.',
+        priority: 'MEDIUM',
+        timeframe: 'Next workshop visit',
+        source: 'MECHANIC_INSPECTION',
+        status: 'PENDING',
+      });
+    }
+
+    if (generalCondition && generalCondition.unusualNoiseReported) {
+      alerts.push({
+        id: `alt-${Date.now()}-noise`,
+        component: 'GENERAL',
+        severity: 'WARNING',
+        title: 'Unusual Noise Reported',
+        description: 'An unusual noise was reported during this inspection. Source not yet isolated to a specific component.',
+        actionRequired: 'Road-test the vehicle and isolate the noise source (engine, suspension, brakes, or exhaust).',
+      });
+      recommendations.push({
+        id: `rec-${Date.now()}-noise`,
+        vehicleId: vehicle.id,
+        component: 'GENERAL',
+        title: 'Investigate Reported Noise',
+        detectedFinding: 'Unusual noise reported.',
+        simpleExplanation: 'You or the mechanic reported an unusual noise from this vehicle.',
+        whyItMatters: 'Unexplained noises can be an early sign of mechanical wear before it shows up elsewhere.',
+        recommendedAction: 'Road-test and isolate the noise source before the next long trip.',
+        priority: 'MEDIUM',
+        timeframe: 'Next workshop visit',
+        source: 'MECHANIC_INSPECTION',
+        status: 'PENDING',
+      });
+    }
+
     const coverage = Math.round((inspectedCount / 8) * 1000) / 10;
     const overallHealth = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : null;
 
@@ -1582,9 +1655,13 @@ export const dataStore = {
       coverage,
       ruleVersion: 'v1.0.2',
       notes: notes || '',
-      criticalCount: criticalCount + alerts.length,
+      // Only count CRITICAL-severity alerts here -- WARNING-severity alerts
+      // (e.g. reported vibration/noise, see section 16.8) must not inflate
+      // the critical-hazard count shown to the customer.
+      criticalCount: criticalCount + alerts.filter((a) => a.severity === 'CRITICAL').length,
       warningCount,
       components: processedComponents,
+      generalCondition,
       alerts,
       recommendations,
       amendedFromId: amendedFromId || null,
@@ -1711,7 +1788,7 @@ export const dataStore = {
   },
 
   saveServiceDraft(serviceData, actor = { id: '1001', name: 'Ramesh Patel' }) {
-    const { id, vehicleId, serviceType, component, workPerformed, remarks, labourCost, parts = [], odometerKm } = serviceData;
+    const { id, vehicleId, serviceType, component, workPerformed, remarks, labourCost, parts = [], odometerKm, damageFindings = [] } = serviceData;
     const vehicle = this.getVehicleById(vehicleId);
     if (!vehicle) throw new Error('Vehicle not found.');
 
@@ -1739,6 +1816,9 @@ export const dataStore = {
       correctedFromId: null,
       nextServiceDueDate: null,
       nextServiceDueOdometerKm: null,
+      // Damage findings captured via the Photo & Damage Scan step (DL model), each with its own
+      // repair status: [{ id, angle, label, confidence, repairStatus: 'PENDING' | 'REPAIRED' }]
+      damageFindings: Array.isArray(damageFindings) ? damageFindings : [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -1778,6 +1858,7 @@ export const dataStore = {
       nextServiceDueDate,
       nextServiceDueOdometerKm,
       correctedFromId,
+      damageFindings = [],
     } = serviceData;
 
     const vehicle = this.getVehicleById(vehicleId);
@@ -1815,6 +1896,9 @@ export const dataStore = {
       correctedFromId: correctedFromId || null,
       nextServiceDueDate: nextServiceDueDate ? new Date(nextServiceDueDate).toISOString() : null,
       nextServiceDueOdometerKm: nextServiceDueOdometerKm ? parseInt(nextServiceDueOdometerKm, 10) : null,
+      // Damage findings captured via the Photo & Damage Scan step (DL model), each with its own
+      // repair status: [{ id, angle, label, confidence, repairStatus: 'PENDING' | 'REPAIRED' }]
+      damageFindings: Array.isArray(damageFindings) ? damageFindings : [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

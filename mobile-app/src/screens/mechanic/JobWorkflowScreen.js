@@ -10,10 +10,14 @@ import {
   StatusBar,
   Modal,
   Alert,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { dataStore, calculateServiceTotals } from '../../services/dataStore';
+import { classifyDamagePhoto } from '../../services/damagePredictionClient';
 import ConditionSelector from '../../components/ConditionSelector';
 import MeasurementInput from '../../components/MeasurementInput';
 import ProgressBar from '../../components/ProgressBar';
@@ -30,6 +34,17 @@ const SYSTEMS = [
   { id: 'ELECTRICAL', name: 'Electrical System', icon: '⚡' },
 ];
 
+const ANGLE_SUGGESTIONS = ['Front', 'Rear', 'Left Side', 'Right Side', 'Roof / Other'];
+
+// Human-readable damage message instead of exposing the raw model confidence
+// score on the form (e.g. "Dent detected on Front" instead of "dent (97%)").
+const describeDamage = (label, angle) => {
+  const niceLabel = (label || '').replace('_', ' ');
+  const capLabel = niceLabel ? niceLabel.charAt(0).toUpperCase() + niceLabel.slice(1) : 'Damage';
+  if (!angle || angle === 'Unspecified') return `${capLabel} detected on this part`;
+  return `${capLabel} detected on the ${angle}`;
+};
+
 export default function JobWorkflowScreen({ route, navigation }) {
   const { user } = useAuth();
   const { colors } = useTheme();
@@ -37,11 +52,99 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const vehicleId = route?.params?.vehicleId;
   const vehicle = dataStore.getVehicleById(vehicleId);
 
-  // Workflow Steps: 1: Vehicle, 2: Inspection, 3: Review, 4: Service, 5: Complete
+  // Workflow Steps: 1: Vehicle, 2: Photo & Damage Scan, 3: Inspection, 4: Review, 5: Service, 6: Complete
   const [currentStep, setCurrentStep] = useState(1);
 
   // ----------------------------------------------------
-  // STEP 2: 8-SYSTEM INSPECTION STATE
+  // STEP 2: PHOTO & DAMAGE SCAN STATE
+  // ----------------------------------------------------
+  const [photos, setPhotos] = useState([]); // { uri, angle, status, label, confidence }
+  const [damageChecklist, setDamageChecklist] = useState([]); // { id, angle, label, confidence, repairStatus }
+
+  // Classifies one photo against the backend DL model and folds any detected
+  // damage into the checklist that carries forward into the Service step.
+  const classifyAndUpdatePhoto = async (entry) => {
+    const classifyResult = await classifyDamagePhoto(entry.uri);
+    setPhotos((prev) =>
+      prev.map((p) =>
+        p.uri === entry.uri
+          ? { ...p, status: classifyResult.status, label: classifyResult.label, confidence: classifyResult.confidence }
+          : p
+      )
+    );
+    if (classifyResult.status === 'done' && classifyResult.label && classifyResult.label !== 'normal') {
+      setDamageChecklist((prev) => {
+        if (prev.some((f) => f.id === entry.uri)) return prev;
+        return [
+          ...prev,
+          {
+            id: entry.uri,
+            angle: entry.angle || 'Unspecified',
+            label: classifyResult.label,
+            confidence: classifyResult.confidence,
+            repairStatus: 'PENDING',
+          },
+        ];
+      });
+    }
+  };
+
+  const addVehiclePhoto = async (fromCamera) => {
+    try {
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Camera/photo access is required to attach vehicle photos.');
+        return;
+      }
+
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.7 })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, allowsMultipleSelection: true });
+
+      if (result.canceled) return;
+
+      // Angle is NOT auto-detected — the DL model only classifies damage type
+      // (dent/scratch/crack/etc.), not which side of the car a photo shows.
+      // The mechanic tags each photo's angle manually via the chips below it.
+      setPhotos((prev) => {
+        const newEntries = result.assets.map((asset) => ({
+          uri: asset.uri,
+          angle: null,
+          status: 'classifying',
+          label: null,
+          confidence: null,
+        }));
+        newEntries.forEach(classifyAndUpdatePhoto);
+        return [...prev, ...newEntries];
+      });
+    } catch (err) {
+      Alert.alert('Camera Error', err?.message || 'Could not open camera/gallery. Please try again.');
+    }
+  };
+
+  const setPhotoAngle = (uri, angle) => {
+    setPhotos((prev) => prev.map((p) => (p.uri === uri ? { ...p, angle } : p)));
+    setDamageChecklist((prev) => prev.map((f) => (f.id === uri ? { ...f, angle } : f)));
+  };
+
+  const removeVehiclePhoto = (uri) => {
+    setPhotos((prev) => prev.filter((p) => p.uri !== uri));
+    setDamageChecklist((prev) => prev.filter((f) => f.id !== uri));
+  };
+
+  const toggleDamageRepairStatus = (id) => {
+    setDamageChecklist((prev) =>
+      prev.map((f) =>
+        f.id === id ? { ...f, repairStatus: f.repairStatus === 'REPAIRED' ? 'PENDING' : 'REPAIRED' } : f
+      )
+    );
+  };
+
+  // ----------------------------------------------------
+  // STEP 3: 8-SYSTEM INSPECTION STATE
   // ----------------------------------------------------
   const [activeSystemModal, setActiveSystemModal] = useState(null);
   const [inspectionState, setInspectionState] = useState({
@@ -59,9 +162,10 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const [finalizedInspection, setFinalizedInspection] = useState(null);
 
   // ----------------------------------------------------
-  // STEP 4: SERVICE STATE
+  // STEP 5: SERVICE STATE
   // ----------------------------------------------------
   const [serviceRecorded, setServiceRecorded] = useState(false);
+  const [component, setComponent] = useState('General');
   const [workPerformed, setWorkPerformed] = useState('');
   const [parts, setParts] = useState([
     { id: '1', partName: 'Fully Synthetic Engine Oil 5W-30 (3.5L)', partNumber: 'OIL-5W30-SYN', quantity: '1', unitCost: '2200' },
@@ -165,7 +269,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
       );
 
       setFinalizedInspection(finalized);
-      setCurrentStep(3); // Move to Step 3: Review
+      setCurrentStep(4); // Move to Step 4: Review
     } catch (err) {
       Alert.alert('Inspection Error', err.message || 'Failed to finalize inspection.');
     }
@@ -199,7 +303,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
   };
 
   // ----------------------------------------------------
-  // STEP 4: SERVICE SUBMIT HANDLERS
+  // STEP 5: SERVICE SUBMIT HANDLERS
   // ----------------------------------------------------
   const handleAddPart = () => {
     setParts((prev) => [
@@ -224,7 +328,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
           serviceDate: new Date().toISOString().split('T')[0],
           odometerKm: vehicle.odometerKm,
           serviceType: 'Assigned Maintenance & Inspection Service',
-          component: 'General',
+          component: component.trim() || 'General',
           workPerformed: workPerformed.trim() || 'Completed recommended inspection items and service.',
           remarks: 'Work verified and road tested.',
           labourCost: parseFloat(labourCost) || 0,
@@ -236,13 +340,14 @@ export default function JobWorkflowScreen({ route, navigation }) {
           })),
           nextServiceDueDate: nextServiceDueDate || undefined,
           nextServiceDueOdometerKm: nextServiceDueOdo ? parseInt(nextServiceDueOdo, 10) : undefined,
+          damageFindings: damageChecklist,
         },
         { id: user?.mechanicId || user?.code || '1001', name: user?.name || 'Technician' }
       );
 
       setServiceRecorded(true);
       dataStore.updateJobStatus(vehicle.id, 'COMPLETED');
-      setCurrentStep(5); // Move to Complete
+      setCurrentStep(6); // Move to Complete
     } catch (err) {
       Alert.alert('Service Error', err.message || 'Failed to save service.');
     }
@@ -251,7 +356,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const handleSkipService = () => {
     setServiceRecorded(false);
     dataStore.updateJobStatus(vehicle.id, 'COMPLETED');
-    setCurrentStep(5); // Move to Complete
+    setCurrentStep(6); // Move to Complete
   };
 
   // ----------------------------------------------------
@@ -276,7 +381,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
 
         {/* 5-Step Horizontal Breadcrumb */}
         <View style={styles.stepTrack}>
-          {['1. Vehicle', '2. Inspect', '3. Review', '4. Service', '5. Done'].map((stepTitle, idx) => {
+          {['1. Vehicle', '2. Photos', '3. Inspect', '4. Review', '5. Service', '6. Done'].map((stepTitle, idx) => {
             const stepNum = idx + 1;
             const isActive = currentStep === stepNum;
             const isDone = currentStep > stepNum;
@@ -309,7 +414,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
         {currentStep === 1 && (
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBox}>
-              <Text style={styles.stepNumberBadge}>STEP 1 OF 5</Text>
+              <Text style={styles.stepNumberBadge}>STEP 1 OF 6</Text>
               <Text style={styles.stepHeading}>Vehicle & Complaint Review</Text>
               <Text style={styles.stepSub}>Verify vehicle specifications and customer-reported issues before physical inspection.</Text>
             </View>
@@ -356,18 +461,112 @@ export default function JobWorkflowScreen({ route, navigation }) {
               activeOpacity={0.85}
               onPress={() => setCurrentStep(2)}
             >
+              <Text style={styles.bigPrimaryBtnText}>Proceed to Photo & Damage Scan →</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ==================================================== */}
+        {/* STEP 2: PHOTO & DAMAGE SCAN                          */}
+        {/* ==================================================== */}
+        {currentStep === 2 && (
+          <View style={styles.stepContainer}>
+            <View style={styles.stepTitleBox}>
+              <Text style={styles.stepNumberBadge}>STEP 2 OF 6</Text>
+              <Text style={styles.stepHeading}>Photo & Damage Scan</Text>
+              <Text style={styles.stepSub}>
+                Take a few photos from different angles (front, sides, rear). Each one is checked
+                automatically for visible damage (dent, scratch, crack, glass/lamp damage, flat tyre) —
+                anything detected will be pre-filled into the service form later.
+              </Text>
+            </View>
+
+            <View style={styles.quickActionRow}>
+              <TouchableOpacity style={styles.quickCheckBtn} activeOpacity={0.8} onPress={() => addVehiclePhoto(true)}>
+                <Text style={styles.quickCheckText}>📷 Take Photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveDraftBtn} activeOpacity={0.8} onPress={() => addVehiclePhoto(false)}>
+                <Text style={styles.saveDraftText}>🖼️ Choose from Gallery</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.photoGrid}>
+              {photos.map((p) => (
+                <View key={p.uri} style={styles.photoCard}>
+                  <Image source={{ uri: p.uri }} style={styles.photoImg} />
+                  <TouchableOpacity style={styles.removePhotoBtn} onPress={() => removeVehiclePhoto(p.uri)}>
+                    <Text style={styles.removePhotoBtnText}>✕</Text>
+                  </TouchableOpacity>
+
+                  {/* Mechanic tags which side of the car this is — the DL model only
+                      detects damage type, it cannot tell which angle a photo was taken from */}
+                  <View style={styles.angleChipRow}>
+                    {ANGLE_SUGGESTIONS.map((a) => (
+                      <TouchableOpacity
+                        key={a}
+                        style={[styles.angleChip, p.angle === a && styles.angleChipActive]}
+                        onPress={() => setPhotoAngle(p.uri, a)}
+                      >
+                        <Text style={[styles.angleChipText, p.angle === a && styles.angleChipTextActive]}>{a}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {!p.angle && <Text style={styles.angleHint}>👆 Tap to tag which side this is</Text>}
+
+                  {p.status === 'classifying' && (
+                    <View style={styles.photoResultRow}>
+                      <ActivityIndicator size="small" color={colors.primaryLight} />
+                      <Text style={styles.photoResultPending}>  Checking...</Text>
+                    </View>
+                  )}
+                  {p.status === 'done' && (
+                    <Text style={[styles.photoResultDone, p.label !== 'normal' && styles.photoResultDamage]}>
+                      {p.label === 'normal'
+                        ? '✓ No damage'
+                        : `⚠️ ${describeDamage(p.label, p.angle)}`}
+                    </Text>
+                  )}
+                  {p.status === 'pending' && (
+                    <Text style={styles.photoResultPending}>Could not reach damage model — check backend connection</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+
+            {photos.length === 0 && (
+              <Text style={styles.emptyPhotoHint}>No photos added yet. Photos are optional but help flag damage automatically.</Text>
+            )}
+
+            {damageChecklist.length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardSection}>
+                  ⚠️ DETECTED DAMAGE ({damageChecklist.length}) — WILL BE ADDED TO THE SERVICE FORM
+                </Text>
+                {damageChecklist.map((f) => (
+                  <View key={f.id} style={styles.damageRow}>
+                    <Text style={styles.damageRowText}>{describeDamage(f.label, f.angle)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.bigPrimaryBtn}
+              activeOpacity={0.85}
+              onPress={() => setCurrentStep(3)}
+            >
               <Text style={styles.bigPrimaryBtnText}>Proceed to 8-System Inspection →</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* ==================================================== */}
-        {/* STEP 2: 8-SYSTEM CHECKLIST INSPECTION                */}
+        {/* STEP 3: 8-SYSTEM CHECKLIST INSPECTION                */}
         {/* ==================================================== */}
-        {currentStep === 2 && (
+        {currentStep === 3 && (
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBox}>
-              <Text style={styles.stepNumberBadge}>STEP 2 OF 5</Text>
+              <Text style={styles.stepNumberBadge}>STEP 3 OF 6</Text>
               <Text style={styles.stepHeading}>8-System Vehicle Inspection</Text>
               <Text style={styles.stepSub}>Tap any system to log physical wear measurements, or use quick checks for standard systems.</Text>
             </View>
@@ -430,10 +629,10 @@ export default function JobWorkflowScreen({ route, navigation }) {
         {/* ==================================================== */}
         {/* STEP 3: INSPECTION REVIEW & HEALTH SCORE              */}
         {/* ==================================================== */}
-        {currentStep === 3 && finalizedInspection && (
+        {currentStep === 4 && finalizedInspection && (
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBox}>
-              <Text style={styles.stepNumberBadge}>STEP 3 OF 5</Text>
+              <Text style={styles.stepNumberBadge}>STEP 4 OF 6</Text>
               <Text style={styles.stepHeading}>Inspection Findings & Score</Text>
               <Text style={styles.stepSub}>Calculated deterministically using verified physical sensor and measurement algorithms.</Text>
             </View>
@@ -510,11 +709,26 @@ export default function JobWorkflowScreen({ route, navigation }) {
               style={styles.bigPrimaryBtn}
               activeOpacity={0.85}
               onPress={() => {
-                // Prefill service description from critical findings if available
+                // Prefill service description from critical findings and detected damage, if available
+                const notes = [];
                 if (finalizedInspection.alerts?.length > 0) {
-                  setWorkPerformed(`Addressed critical findings: ${finalizedInspection.alerts.map((a) => a.title).join('; ')}`);
+                  notes.push(`Addressed critical findings: ${finalizedInspection.alerts.map((a) => a.title).join('; ')}`);
                 }
-                setCurrentStep(4);
+                if (damageChecklist.length > 0) {
+                  notes.push(
+                    `Detected damage — ${damageChecklist
+                      .map((f) => describeDamage(f.label, f.angle))
+                      .join('; ')}.`
+                  );
+                }
+                if (notes.length > 0) {
+                  setWorkPerformed(notes.join(' '));
+                }
+                if (damageChecklist.length > 0) {
+                  const areas = [...new Set(damageChecklist.map((f) => f.angle))];
+                  setComponent(`Body / Exterior (${areas.join(', ')})`);
+                }
+                setCurrentStep(5);
               }}
             >
               <Text style={styles.bigPrimaryBtnText}>Proceed to Recommended Work & Service →</Text>
@@ -523,7 +737,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
             <TouchableOpacity
               style={styles.secondaryBtn}
               activeOpacity={0.8}
-              onPress={() => setCurrentStep(2)}
+              onPress={() => setCurrentStep(3)}
             >
               <Text style={styles.secondaryBtnText}>‹ Edit Inspection Readings</Text>
             </TouchableOpacity>
@@ -531,14 +745,46 @@ export default function JobWorkflowScreen({ route, navigation }) {
         )}
 
         {/* ==================================================== */}
-        {/* STEP 4: SERVICE / REPAIRS ENTRY                      */}
+        {/* STEP 5: SERVICE / REPAIRS ENTRY                      */}
         {/* ==================================================== */}
-        {currentStep === 4 && (
+        {currentStep === 5 && (
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBox}>
-              <Text style={styles.stepNumberBadge}>STEP 4 OF 5</Text>
+              <Text style={styles.stepNumberBadge}>STEP 5 OF 6</Text>
               <Text style={styles.stepHeading}>Record Maintenance & Repairs</Text>
               <Text style={styles.stepSub}>Log replacement parts and labor charges if work was carried out, or skip if inspection only.</Text>
+            </View>
+
+            {/* Vehicle Class -- read-only, set once at registration. Used by the
+                health-score model to judge brake pad wear relative to this
+                vehicle's own spec instead of one flat number for every car. */}
+            <View style={styles.card}>
+              <Text style={styles.cardSection}>VEHICLE CLASS</Text>
+              <Text style={styles.specVal}>
+                {vehicle.vehicleClass || 'Not set — update in Vehicle Profile'}
+              </Text>
+            </View>
+
+            {/* Usage Type -- read-only, set once at registration. Used by the
+                health-score model as a wear-rate context signal (see
+                ml-health-engine-design.md section 16.8). */}
+            <View style={styles.card}>
+              <Text style={styles.cardSection}>USAGE TYPE</Text>
+              <Text style={styles.specVal}>
+                {vehicle.usageType || 'Not set — update in Vehicle Profile'}
+              </Text>
+            </View>
+
+            {/* Component / Affected Area */}
+            <View style={styles.card}>
+              <Text style={styles.cardSection}>COMPONENT / AFFECTED AREA</Text>
+              <TextInput
+                style={styles.partInput}
+                placeholder="e.g. Brakes / Engine / Body - Front Bumper"
+                placeholderTextColor={colors.textSubtle}
+                value={component}
+                onChangeText={setComponent}
+              />
             </View>
 
             {/* Work Performed Textarea */}
@@ -554,6 +800,30 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 onChangeText={setWorkPerformed}
               />
             </View>
+
+            {/* Detected Damage — Repair Status Checklist */}
+            {damageChecklist.length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardSection}>DETECTED DAMAGE — MARK AS REPAIRED ({damageChecklist.length})</Text>
+                {damageChecklist.map((f) => (
+                  <View key={f.id} style={styles.damageChecklistRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.damageChecklistLabel}>{describeDamage(f.label, f.angle)}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.repairToggleBtn, f.repairStatus === 'REPAIRED' && styles.repairToggleBtnDone]}
+                      onPress={() => toggleDamageRepairStatus(f.id)}
+                    >
+                      <Text
+                        style={[styles.repairToggleText, f.repairStatus === 'REPAIRED' && styles.repairToggleTextDone]}
+                      >
+                        {f.repairStatus === 'REPAIRED' ? '✓ Repaired' : 'Pending'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* Replaced Parts (Cards instead of tiny table!) */}
             <View style={styles.card}>
@@ -676,9 +946,9 @@ export default function JobWorkflowScreen({ route, navigation }) {
         )}
 
         {/* ==================================================== */}
-        {/* STEP 5: JOB COMPLETED CELEBRATION & RECEIPT          */}
+        {/* STEP 6: JOB COMPLETED CELEBRATION & RECEIPT          */}
         {/* ==================================================== */}
-        {currentStep === 5 && (
+        {currentStep === 6 && (
           <View style={styles.stepContainer}>
             <View style={styles.completeHeader}>
               <View style={styles.completeIconCircle}>
@@ -706,6 +976,14 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 <Text style={styles.summaryItemKey}>Inspection Coverage:</Text>
                 <Text style={styles.summaryItemVal}>8 of 8 Systems (100%)</Text>
               </View>
+              {damageChecklist.length > 0 && (
+                <View style={styles.summaryItemRow}>
+                  <Text style={styles.summaryItemKey}>Damage Items Resolved:</Text>
+                  <Text style={styles.summaryItemVal}>
+                    {damageChecklist.filter((f) => f.repairStatus === 'REPAIRED').length} of {damageChecklist.length}
+                  </Text>
+                </View>
+              )}
               {serviceRecorded && (
                 <View style={styles.summaryItemRow}>
                   <Text style={styles.summaryItemKey}>Total Service Bill:</Text>
@@ -1460,5 +1738,154 @@ const createStyles = (colors) =>
     backBtnText: {
       color: colors.primaryLight,
       fontWeight: '700',
+    },
+    photoGrid: {
+      gap: 10,
+    },
+    photoCard: {
+      width: '100%',
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      padding: 10,
+    },
+    photoImg: {
+      width: '100%',
+      height: 160,
+      borderRadius: 8,
+      backgroundColor: '#000',
+    },
+    removePhotoBtn: {
+      position: 'absolute',
+      top: 14,
+      right: 14,
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      borderRadius: 12,
+      width: 24,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    removePhotoBtnText: {
+      color: '#fff',
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    photoAngle: {
+      color: colors.text,
+      fontSize: 11,
+      fontWeight: '700',
+      marginTop: 6,
+    },
+    angleChipRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginTop: 8,
+    },
+    angleChip: {
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    angleChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    angleChipText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.textMuted,
+    },
+    angleChipTextActive: {
+      color: '#ffffff',
+    },
+    angleHint: {
+      fontSize: 10,
+      color: colors.warningText,
+      marginTop: 4,
+      fontStyle: 'italic',
+    },
+    photoResultRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    photoResultDone: {
+      color: colors.successText,
+      fontSize: 11,
+      fontWeight: '700',
+      marginTop: 4,
+      textTransform: 'capitalize',
+    },
+    photoResultDamage: {
+      color: colors.dangerText,
+    },
+    photoResultPending: {
+      color: colors.textMuted,
+      fontSize: 10,
+      marginTop: 4,
+    },
+    emptyPhotoHint: {
+      color: colors.textMuted,
+      fontSize: 12,
+      textAlign: 'center',
+      marginTop: 10,
+      marginBottom: 4,
+    },
+    damageRow: {
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    damageRowText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.dangerText,
+      textTransform: 'capitalize',
+    },
+    damageChecklistRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    damageChecklistLabel: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.text,
+      textTransform: 'capitalize',
+    },
+    damageChecklistConfidence: {
+      fontSize: 10,
+      color: colors.textMuted,
+      marginTop: 2,
+    },
+    repairToggleBtn: {
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      marginLeft: 10,
+    },
+    repairToggleBtnDone: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.successBorder,
+    },
+    repairToggleText: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.textMuted,
+    },
+    repairToggleTextDone: {
+      color: colors.successText,
     },
   });

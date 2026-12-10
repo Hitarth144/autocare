@@ -4,6 +4,24 @@
     "slug": "auto-care-intelligence",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark"
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "infoPlist": {
+        "NSCameraUsageDescription": "Auto Care uses the camera to take vehicle photos for damage inspection.",
+        "NSPhotoLibraryUsageDescription": "Auto Care needs access to your photos to attach vehicle images."
+      }
+    },
+    "android": {
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Auto Care uses the camera to take vehicle photos for damage inspection.",
+          "photosPermission": "Auto Care needs access to your photos to attach vehicle images."
+        }
+      ]
+    ]
   }
 }
