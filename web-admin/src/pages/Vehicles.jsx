@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { initialVehicles, initialOwners, initialMechanics } from '../services/mockData';
 import { HealthScoreBadge } from '../components/Badge';
 import Modal from '../components/Modal';
+import { vehicleApi, customerApi } from '../services/api';
 import {
   Car,
   Plus,
@@ -20,12 +21,29 @@ import {
   Clock,
 } from 'lucide-react';
 
+// Used by the ML Health Engine to judge brake pad wear relative to this
+// vehicle's own spec rather than a flat number for every car
+// (see claude/ml-health-engine-design.md section 16.5).
+const VEHICLE_CLASSES = ['Hatchback', 'Sedan', 'SUV'];
+
+// Used by the ML Health Engine as a wear-rate context signal -- highway
+// driving wears brakes/tyres/suspension faster than city driving
+// (see claude/ml-health-engine-design.md section 16.8).
+const USAGE_TYPES = ['City', 'Highway', 'Mixed'];
+
 const Vehicles = () => {
+  // Seeded from the local mock so the page renders immediately; replaced by
+  // the real backend data below as soon as it loads. Previously these never
+  // left this static mock at all, which is why a vehicle registered here
+  // vanished on refresh and a customer added on the Owners page never
+  // appeared in this page's owner dropdown -- see
+  // claude/ml-health-engine-design.md section 17.
   const [vehicles, setVehicles] = useState(initialVehicles);
   const [mechanics] = useState(initialMechanics);
-  const [owners] = useState(initialOwners);
+  const [owners, setOwners] = useState(initialOwners);
   const [search, setSearch] = useState('');
   const [mechanicFilter, setMechanicFilter] = useState('ALL'); // 'ALL' | 'ASSIGNED' | 'UNASSIGNED'
+  const [isSavingVehicle, setIsSavingVehicle] = useState(false);
 
   // Modal States
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
@@ -39,6 +57,8 @@ const Vehicles = () => {
     model: '',
     year: 2023,
     fuelType: 'Petrol',
+    vehicleClass: 'Sedan',
+    usageType: 'City',
     odometerKm: '',
     ownerId: initialOwners[0]?.id || '',
     assignedMechanicId: '',
@@ -51,6 +71,8 @@ const Vehicles = () => {
     model: '',
     year: 2023,
     fuelType: 'Petrol',
+    vehicleClass: 'Sedan',
+    usageType: 'City',
     odometerKm: '',
     ownerId: '',
     assignedMechanicId: '',
@@ -58,6 +80,36 @@ const Vehicles = () => {
 
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
+
+  // Load the real fleet + real customer list from the backend on mount.
+  // Falls back to (and keeps showing) the local mock if the backend is
+  // unreachable, so the page still works offline -- same convention as the
+  // rest of the admin app's api.js calls. Previously these never left the
+  // static mock at all, which is why a vehicle registered here vanished on
+  // refresh and a customer added on the Owners page never appeared in this
+  // page's owner dropdown -- see claude/ml-health-engine-design.md section 17.
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      const [vehiclesRes, ownersRes] = await Promise.all([vehicleApi.getAll(), customerApi.getAll()]);
+      if (cancelled) return;
+      if (vehiclesRes) setVehicles(vehiclesRes);
+      if (ownersRes) {
+        setOwners(ownersRes);
+        // The mock-seeded default ownerId may not exist in the real list
+        // (or the real list may have been empty at the very first render) --
+        // repoint the Register form's default selection at a real owner.
+        setRegisterFormData((prev) =>
+          ownersRes.some((o) => o.id === prev.ownerId) ? prev : { ...prev, ownerId: ownersRes[0]?.id || '' }
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Filter vehicles by search term and mechanic assignment filter
   const filteredVehicles = vehicles.filter((v) => {
@@ -88,6 +140,8 @@ const Vehicles = () => {
       model: vehicle.model,
       year: vehicle.year,
       fuelType: vehicle.fuelType,
+      vehicleClass: vehicle.vehicleClass || 'Sedan',
+      usageType: vehicle.usageType || 'City',
       odometerKm: vehicle.odometerKm,
       ownerId: vehicle.ownerId,
       assignedMechanicId: vehicle.assignedMechanicId || '',
@@ -139,6 +193,8 @@ const Vehicles = () => {
       model: editFormData.model.trim(),
       year: parseInt(editFormData.year, 10),
       fuelType: editFormData.fuelType,
+      vehicleClass: editFormData.vehicleClass,
+      usageType: editFormData.usageType,
       odometerKm: parseInt(editFormData.odometerKm, 10),
       ownerId: editFormData.ownerId,
       ownerName: selectedOwner ? selectedOwner.name : selectedVehicle.ownerName,
@@ -170,8 +226,11 @@ const Vehicles = () => {
     setIsEditModalOpen(false);
   };
 
-  // Register New Vehicle
-  const handleRegisterVehicle = (e) => {
+  // Register New Vehicle -- persists to the real backend (POST /api/vehicles)
+  // instead of only the local table, so it survives a refresh and shows up
+  // for everyone, not just this browser tab. See section 17 of the design
+  // doc for why this was broken before (it never called the backend at all).
+  const handleRegisterVehicle = async (e) => {
     e.preventDefault();
     setFormError('');
     setFormSuccess('');
@@ -188,6 +247,8 @@ const Vehicles = () => {
 
     const cleanReg = registerFormData.regNumber.trim().toUpperCase();
 
+    // Fast local pre-check for a quicker error message; the backend enforces
+    // this too (authoritatively, against the real fleet) regardless.
     const duplicate = vehicles.find((v) => v.regNumber.trim().toUpperCase() === cleanReg);
     if (duplicate) {
       setFormError(`Vehicle registration number "${cleanReg}" is already registered in the system.`);
@@ -195,50 +256,77 @@ const Vehicles = () => {
     }
 
     const selectedOwner = owners.find((o) => o.id === registerFormData.ownerId);
-    const selectedMech = mechanics.find(
-      (m) =>
-        m.id === registerFormData.assignedMechanicId || m.mechanicId === registerFormData.assignedMechanicId
-    );
+    if (!selectedOwner) {
+      setFormError('Please select a valid vehicle owner.');
+      return;
+    }
 
-    const newVehicle = {
-      id: `veh-${Date.now()}`,
+    // NOTE: mechanic assignment at registration is not yet backed by a real
+    // mechanics API on the backend (mechanics only exist as local mock data
+    // in this admin app today -- see claude/ml-health-engine-design.md
+    // section 17), so it is intentionally NOT sent to the backend here. It
+    // will not persist past this session; flagged as a known follow-up.
+    const payload = {
       regNumber: cleanReg,
       manufacturer: registerFormData.manufacturer.trim(),
       model: registerFormData.model.trim(),
       year: parseInt(registerFormData.year, 10),
       fuelType: registerFormData.fuelType,
+      vehicleClass: registerFormData.vehicleClass,
+      usageType: registerFormData.usageType,
       odometerKm: parseInt(registerFormData.odometerKm, 10),
-      ownerId: registerFormData.ownerId,
-      ownerName: selectedOwner ? selectedOwner.name : 'Registered Owner',
-      ownerPhone: selectedOwner ? selectedOwner.phone : '',
-      assignedMechanicId: selectedMech ? selectedMech.id : null,
-      assignedMechanicName: selectedMech ? selectedMech.name : null,
-      overallHealth: null,
-      inspectionCoverage: 0,
-      inspectedComponentsCount: 0,
-      totalComponentsCount: 8,
-      hasCriticalAlert: false,
-      lastInspectedAt: null,
+      ownerId: selectedOwner.id,
+      ownerName: selectedOwner.name,
+      ownerPhone: selectedOwner.phone,
+      ownerEmail: selectedOwner.email || '',
+      ownerAddress: selectedOwner.address || '',
       registeredBy: 'Admin (Web Portal)',
-      createdAt: new Date().toISOString(),
     };
 
-    setVehicles([newVehicle, ...vehicles]);
-    setFormSuccess('Vehicle registered successfully and assigned to fleet!');
-    setTimeout(() => {
-      setIsRegisterModalOpen(false);
-      setFormSuccess('');
-      setRegisterFormData({
-        regNumber: '',
-        manufacturer: '',
-        model: '',
-        year: 2023,
-        fuelType: 'Petrol',
-        odometerKm: '',
-        ownerId: owners[0]?.id || '',
-        assignedMechanicId: '',
-      });
-    }, 1100);
+    setIsSavingVehicle(true);
+    try {
+      const created = await vehicleApi.create(payload);
+      const selectedMech = mechanics.find(
+        (m) =>
+          m.id === registerFormData.assignedMechanicId || m.mechanicId === registerFormData.assignedMechanicId
+      );
+
+      setVehicles([
+        {
+          ...created,
+          ownerId: created.ownerId || selectedOwner.id,
+          // Local-only decoration (see NOTE above) until a real mechanics
+          // API exists -- not part of what was saved on the backend.
+          assignedMechanicId: selectedMech ? selectedMech.id : null,
+          assignedMechanicName: selectedMech ? selectedMech.name : null,
+        },
+        ...vehicles,
+      ]);
+      setFormSuccess('Vehicle registered successfully and assigned to fleet!');
+      setTimeout(() => {
+        setIsRegisterModalOpen(false);
+        setFormSuccess('');
+        setRegisterFormData({
+          regNumber: '',
+          manufacturer: '',
+          model: '',
+          year: 2023,
+          fuelType: 'Petrol',
+          vehicleClass: 'Sedan',
+          usageType: 'City',
+          odometerKm: '',
+          ownerId: owners[0]?.id || '',
+          assignedMechanicId: '',
+        });
+      }, 1100);
+    } catch (err) {
+      setFormError(
+        (err && err.message) ||
+          (typeof err === 'string' ? err : 'Could not register vehicle. Please check the backend is running and try again.')
+      );
+    } finally {
+      setIsSavingVehicle(false);
+    }
   };
 
   const assignedCount = vehicles.filter((v) => v.assignedMechanicId).length;
@@ -362,6 +450,16 @@ const Vehicles = () => {
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700/50">
                     {vehicle.fuelType}
                   </span>
+                  {vehicle.vehicleClass && (
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700/50">
+                      {vehicle.vehicleClass}
+                    </span>
+                  )}
+                  {vehicle.usageType && (
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700/50">
+                      {vehicle.usageType}
+                    </span>
+                  )}
                 </div>
                 {vehicle.hasCriticalAlert && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 px-2 py-0.5 rounded-full">
@@ -581,6 +679,40 @@ const Vehicles = () => {
               </div>
             </div>
 
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Vehicle Class *</label>
+              <select
+                value={editFormData.vehicleClass}
+                onChange={(e) => setEditFormData({ ...editFormData, vehicleClass: e.target.value })}
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+                required
+              >
+                {VEHICLE_CLASSES.map((vc) => (
+                  <option key={vc} value={vc}>{vc}</option>
+                ))}
+              </select>
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                Used by the health-score model to judge brake pad wear against this vehicle's own spec, not a flat number for every car.
+              </span>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Usage Type *</label>
+              <select
+                value={editFormData.usageType}
+                onChange={(e) => setEditFormData({ ...editFormData, usageType: e.target.value })}
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+                required
+              >
+                {USAGE_TYPES.map((ut) => (
+                  <option key={ut} value={ut}>{ut}</option>
+                ))}
+              </select>
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                Highway driving wears brakes, tyres and suspension faster than city driving — used by the health-score model as context.
+              </span>
+            </div>
+
             {/* SECTION 3: REASSIGN OR CHANGE VEHICLE OWNER */}
             <div>
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Registered Vehicle Owner *</label>
@@ -769,6 +901,40 @@ const Vehicles = () => {
             </div>
           </div>
 
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Vehicle Class *</label>
+            <select
+              value={registerFormData.vehicleClass}
+              onChange={(e) => setRegisterFormData({ ...registerFormData, vehicleClass: e.target.value })}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+              required
+            >
+              {VEHICLE_CLASSES.map((vc) => (
+                <option key={vc} value={vc}>{vc}</option>
+              ))}
+            </select>
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Used by the health-score model to judge brake pad wear against this vehicle's own spec, not a flat number for every car.
+            </span>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Usage Type *</label>
+            <select
+              value={registerFormData.usageType}
+              onChange={(e) => setRegisterFormData({ ...registerFormData, usageType: e.target.value })}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+              required
+            >
+              {USAGE_TYPES.map((ut) => (
+                <option key={ut} value={ut}>{ut}</option>
+              ))}
+            </select>
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Highway driving wears brakes, tyres and suspension faster than city driving — used by the health-score model as context.
+            </span>
+          </div>
+
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-3">
             <button
               type="button"
@@ -779,9 +945,10 @@ const Vehicles = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold transition-colors shadow-lg shadow-sky-500/20"
+              disabled={isSavingVehicle}
+              className="px-5 py-2 rounded-xl bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold transition-colors shadow-lg shadow-sky-500/20 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Save Registration
+              {isSavingVehicle ? 'Saving...' : 'Save Registration'}
             </button>
           </div>
         </form>

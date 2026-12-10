@@ -244,6 +244,31 @@ export const auditApi = {
   },
 };
 
+// Customer API (Admin CRUD for customer/owner profiles -- backed by the
+// same ownerProfilesDb the owner self-service portal below reads from, so a
+// customer created here is a real, addressable owner immediately, not a
+// page-local mock that disappears on refresh or isn't visible on other pages).
+export const customerApi = {
+  async getAll() {
+    try {
+      const res = await api.get('/customers');
+      return res.data || res;
+    } catch (e) {
+      console.warn('customerApi.getAll fallback to local cache:', e);
+      return null;
+    }
+  },
+  async create(data) {
+    try {
+      const res = await api.post('/customers', data);
+      return res.data || res;
+    } catch (e) {
+      console.warn('customerApi.create failed:', e);
+      throw e;
+    }
+  },
+};
+
 // Owner Portal API
 export const ownerApi = {
   async getVehicles(phone) {

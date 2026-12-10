@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { initialOwners, initialVehicles, initialMechanics } from '../services/mockData';
 import { HealthScoreBadge } from '../components/Badge';
 import Modal from '../components/Modal';
-import { vehicleApi } from '../services/api';
+import { vehicleApi, customerApi } from '../services/api';
 import {
   Users,
   Plus,
@@ -25,31 +25,15 @@ import {
 } from 'lucide-react';
 
 const Owners = () => {
-  // Initialize state from localStorage or mockData
-  const [owners, setOwners] = useState(() => {
-    const saved = localStorage.getItem('aci_owners');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        return initialOwners;
-      }
-    }
-    return initialOwners;
-  });
-
-  const [vehicles, setVehicles] = useState(() => {
-    const saved = localStorage.getItem('aci_vehicles');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        return initialVehicles;
-      }
-    }
-    return initialVehicles;
-  });
-
+  // Seeded from the local mock so the page renders immediately; replaced by
+  // the real backend data below as soon as it loads. Previously this page
+  // kept its own copy of owners+vehicles in localStorage -- which persisted
+  // across refresh in THIS browser, but a customer created here never
+  // reached the real backend, so the Vehicles admin page (which reads the
+  // real backend) never saw them and couldn't register a car for them. See
+  // claude/ml-health-engine-design.md section 17.
+  const [owners, setOwners] = useState(initialOwners);
+  const [vehicles, setVehicles] = useState(initialVehicles);
   const [mechanics] = useState(initialMechanics);
   const [search, setSearch] = useState('');
 
@@ -98,15 +82,25 @@ const Owners = () => {
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isCreatingOwner, setIsCreatingOwner] = useState(false);
 
-  // Persist state to localStorage
+  // Load the real customer list + real fleet from the backend on mount.
+  // Falls back to (and keeps showing) the local mock if the backend is
+  // unreachable, so the page still works offline.
   useEffect(() => {
-    localStorage.setItem('aci_owners', JSON.stringify(owners));
-  }, [owners]);
+    let cancelled = false;
 
-  useEffect(() => {
-    localStorage.setItem('aci_vehicles', JSON.stringify(vehicles));
-  }, [vehicles]);
+    (async () => {
+      const [ownersRes, vehiclesRes] = await Promise.all([customerApi.getAll(), vehicleApi.getAll()]);
+      if (cancelled) return;
+      if (ownersRes) setOwners(ownersRes);
+      if (vehiclesRes) setVehicles(vehiclesRes);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Helper: Get vehicles belonging to an owner
   const getOwnerVehicles = (owner) => {
@@ -311,8 +305,11 @@ const Owners = () => {
     }, 900);
   };
 
-  // Handle Create Owner
-  const handleCreateOwner = (e) => {
+  // Handle Create Owner -- persists to the real backend (POST
+  // /api/customers) instead of only this page's local state, so a customer
+  // created here actually shows up in the Vehicles page's owner dropdown
+  // when registering a car for them. See design doc section 17.
+  const handleCreateOwner = async (e) => {
     e.preventDefault();
     setFormError('');
 
@@ -332,22 +329,29 @@ const Owners = () => {
       return;
     }
 
-    const newOwner = {
-      id: `own-${Date.now()}`,
-      name: name.trim(),
-      phone: phone.trim(),
-      email: email.trim().toLowerCase(),
-      address: address.trim() || 'Not specified',
-      vehiclesCount: 0,
-      createdAt: new Date().toISOString(),
-    };
+    setIsCreatingOwner(true);
+    try {
+      const created = await customerApi.create({
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim().toLowerCase(),
+        address: address.trim() || 'Not specified',
+      });
 
-    setOwners([newOwner, ...owners]);
-    setCreatedInfo({
-      name: newOwner.name,
-      phone: newOwner.phone,
-      tempPassword: tempPassword,
-    });
+      setOwners([created, ...owners]);
+      setCreatedInfo({
+        name: created.name,
+        phone: created.phone,
+        tempPassword: tempPassword,
+      });
+    } catch (err) {
+      setFormError(
+        (err && err.message) ||
+          (typeof err === 'string' ? err : 'Could not register customer. Please check the backend is running and try again.')
+      );
+    } finally {
+      setIsCreatingOwner(false);
+    }
   };
 
   const handleCloseCreateModal = () => {
@@ -1173,9 +1177,10 @@ const Owners = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold transition-colors shadow-lg shadow-sky-500/20"
+                disabled={isCreatingOwner}
+                className="px-5 py-2 rounded-xl bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold transition-colors shadow-lg shadow-sky-500/20 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Create Account
+                {isCreatingOwner ? 'Creating...' : 'Create Account'}
               </button>
             </div>
           </form>
