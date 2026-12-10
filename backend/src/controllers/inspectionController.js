@@ -9,6 +9,9 @@ import { evaluateCriticalSafety } from '../engines/safetyEngine.js';
 import { generateRecommendations } from '../engines/recommendationEngine.js';
 import { vehiclesDb } from './vehicleController.js';
 import { addAuditLog } from './auditController.js';
+import { serviceRecordsDb } from './serviceController.js';
+import { buildFeatureRow, predictHealthScore } from '../services/healthScorePredictor.js';
+import { getPriorServiceStats } from '../services/serviceHistoryStats.js';
 
 export let inspectionsDb = [
   {
@@ -127,7 +130,7 @@ export const getInspectionById = (req, res) => {
   res.json({ success: true, data: inspection });
 };
 
-export const createInspection = (req, res) => {
+export const createInspection = async (req, res) => {
   const {
     vehicleId,
     mechanicId = '1001',
@@ -253,6 +256,41 @@ export const createInspection = (req, res) => {
 
   const isFinalized = status === 'FINALIZED';
 
+  // ML health score (see claude/ml-health-engine-design.md section 16.9).
+  // Only runs when finalized AND there's enough coverage for a rule-engine
+  // score in the first place -- the model was never trained on zero-coverage
+  // rows (generate_dataset.py skips them), so it must not be asked to guess
+  // one either. This mirrors the existing "cannot certify" cold-start rule
+  // (design doc section 7) instead of overriding it.
+  // overallHealth is now the ML model's prediction, not the rule-engine
+  // weighted average -- ruleEngineHealth is kept alongside purely for
+  // comparison/debugging, it is not shown to customers.
+  let finalHealth = overall.overallHealth;
+  let healthScoreSource = 'RULE_ENGINE';
+
+  if (isFinalized && overall.overallHealth !== null) {
+    try {
+      const priorServiceStats = getPriorServiceStats(vehicleId, new Date(), serviceRecordsDb);
+      const featureRow = buildFeatureRow({
+        vehicle,
+        rawReadings,
+        inspectedMap,
+        coveragePct: overall.coveragePct,
+        priorServiceStats,
+        // The real backend has no damage-finding/repair-status schema yet
+        // (that exists only in the mobile app's local offline mock) --
+        // honest placeholder until that gap is closed. See section 16.9.
+        dlUnresolvedDamageCount: 0,
+      });
+      finalHealth = await predictHealthScore(featureRow);
+      healthScoreSource = 'ML_MODEL';
+    } catch (err) {
+      console.error('[createInspection] ML health score prediction failed, falling back to rule engine:', err);
+      finalHealth = overall.overallHealth;
+      healthScoreSource = 'RULE_ENGINE_FALLBACK';
+    }
+  }
+
   const newInspection = {
     id: inspectionId,
     vehicleId,
@@ -263,7 +301,9 @@ export const createInspection = (req, res) => {
     date: new Date().toISOString(),
     odometerKm: vehicle.odometerKm,
     status: isFinalized ? 'FINALIZED' : 'DRAFT',
-    overallHealth: isFinalized ? overall.overallHealth : null,
+    overallHealth: isFinalized ? finalHealth : null,
+    ruleEngineHealth: isFinalized ? overall.overallHealth : null,
+    healthScoreSource: isFinalized ? healthScoreSource : null,
     coverage: overall.coveragePct,
     ruleVersion: 'v1.0.2',
     notes: notes.trim(),
@@ -295,7 +335,7 @@ export const createInspection = (req, res) => {
   });
 };
 
-export const updateDraftInspection = (req, res) => {
+export const updateDraftInspection = async (req, res) => {
   const { id } = req.params;
   const idx = inspectionsDb.findIndex((i) => i.id === id);
   if (idx === -1) {
@@ -314,7 +354,7 @@ export const updateDraftInspection = (req, res) => {
   return createInspection(req, res);
 };
 
-export const amendInspection = (req, res) => {
+export const amendInspection = async (req, res) => {
   const { id } = req.params;
   const { reason, mechanicId = '1001', mechanicName = 'Technician', rawReadings, inspectedMap, notes } = req.body;
 
@@ -342,7 +382,7 @@ export const amendInspection = (req, res) => {
     },
   };
 
-  createInspection(amendedReq, {
+  await createInspection(amendedReq, {
     status: (code) => ({
       json: (data) => {
         data.data.amendedFromId = original.id;

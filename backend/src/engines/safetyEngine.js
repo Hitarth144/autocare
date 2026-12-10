@@ -85,5 +85,38 @@ export const evaluateCriticalSafety = (vehicleId, inspectionId, rawReadings) => 
     }
   }
 
+  // 4. Reported Symptoms (General Vehicle Condition)
+  // These are soft, customer/mechanic-reported observations, not measured
+  // thresholds -- flagged as WARNING (not CRITICAL) so they prompt a closer
+  // look without implying the same certainty as a measured safety breach.
+  // See claude/ml-health-engine-design.md section 16.8.
+  if (rawReadings.generalCondition) {
+    const { vibrationReported, unusualNoiseReported } = rawReadings.generalCondition;
+
+    if (vibrationReported) {
+      alerts.push({
+        vehicleId,
+        inspectionId,
+        component: 'GENERAL',
+        severity: 'WARNING',
+        title: 'Vibration Reported While Driving',
+        description: 'Vibration was reported during this inspection. Possible causes include wheel balance, tyre condition, brake rotor runout, or suspension wear.',
+        actionRequired: 'Perform wheel balancing/alignment check and inspect brakes and suspension for the reported vibration.',
+      });
+    }
+
+    if (unusualNoiseReported) {
+      alerts.push({
+        vehicleId,
+        inspectionId,
+        component: 'GENERAL',
+        severity: 'WARNING',
+        title: 'Unusual Noise Reported',
+        description: 'An unusual noise was reported during this inspection. Source not yet isolated to a specific component.',
+        actionRequired: 'Road-test the vehicle and isolate the noise source (engine, suspension, brakes, or exhaust).',
+      });
+    }
+  }
+
   return alerts;
 };
