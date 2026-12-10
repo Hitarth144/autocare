@@ -8,13 +8,14 @@ import serviceRoutes from './routes/serviceRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import ownerRoutes from './routes/ownerRoutes.js';
+import damageRoutes from './routes/damageRoutes.js';
 
 const app = express();
 
 // Middlewares
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Rate limiter for security
 const limiter = rateLimit({
@@ -31,6 +32,7 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/owner', ownerRoutes);
+app.use('/api/damage', damageRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

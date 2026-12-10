@@ -9,6 +9,7 @@ const VALID_TASKS = ['component', 'odometer', 'plate', 'advice', 'bill', 'damage
 const VALID_COMPONENTS = ['tyre', 'headlight', 'windshield', 'body_panel', 'battery_terminal'] as const;
 const VALID_CONDITIONS = ['good', 'warning', 'critical', 'unclear'] as const;
 const VALID_CONFIDENCE = ['low', 'medium', 'high'] as const;
+const MAX_DAMAGE_IMAGE_BASE64_CHARS = 28_000_000;
 
 function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -148,8 +149,23 @@ Deno.serve(async (req) => {
 
     // Download image from private bucket using caller's token for image-based tasks
     let imageMimeType = '';
-    let imageBase64 = '';
-    if (task !== 'advice') {
+    let imageBase64 = task === 'damage' && typeof body?.image_base64 === 'string'
+      ? body.image_base64.replace(/^data:image\/[\w.+-]+;base64,/, '')
+      : '';
+
+    if (task === 'damage' && imageBase64) {
+      if (imageBase64.length > MAX_DAMAGE_IMAGE_BASE64_CHARS) {
+        return errorResponse(task, 'Image is too large for damage analysis.', 413);
+      }
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+        return errorResponse(task, 'image_base64 must contain valid base64 image data.', 400);
+      }
+    }
+
+    // Standalone dashboard damage tests can send image bytes directly. This
+    // avoids putting test images in inspection storage under a fake vehicle ID.
+    const shouldDownloadFromStorage = task !== 'advice' && !(task === 'damage' && imageBase64);
+    if (shouldDownloadFromStorage) {
       if (!imagePath) {
         return errorResponse(task, 'image_path is required for this task.', 400);
       }
@@ -168,6 +184,10 @@ Deno.serve(async (req) => {
       }
 
       imageBase64 = toBase64(await fileBlob.arrayBuffer());
+    }
+
+    if (task === 'damage' && !imageBase64) {
+      return errorResponse(task, 'Provide image_base64 or image_path for damage analysis.', 400);
     }
 
     if (task === 'damage') {
