@@ -1,0 +1,70 @@
+{
+  "description": "Column order the health-score ONNX model expects as input (see ml-health-engine-design.md section 6 and 16.9). Node must build a float32 vector in EXACTLY this order -- any mismatch silently produces wrong scores.",
+  "feature_order": [
+    "age_years",
+    "odometer_km",
+    "inspection_coverage_pct",
+    "prior_services_count",
+    "prior_services_total_cost",
+    "days_since_last_service",
+    "dl_unresolved_damage_count",
+    "vibration_reported",
+    "unusual_noise_reported",
+    "BRAKES_inspected",
+    "brakes_pad_mm",
+    "brakes_disc_bad",
+    "brakes_pad_wear_pct",
+    "brakes_oem_new_mm_ref",
+    "TYRES_inspected",
+    "tyres_tread_mm",
+    "tyres_bulge_or_crack",
+    "BATTERY_inspected",
+    "battery_voltage",
+    "battery_load_test_passed",
+    "ENGINE_inspected",
+    "engine_oil_bad",
+    "engine_leak_present",
+    "SUSPENSION_inspected",
+    "suspension_leak",
+    "TRANSMISSION_inspected",
+    "transmission_hard_shift",
+    "COOLING_SYSTEM_inspected",
+    "cooling_leak",
+    "ELECTRICAL_SYSTEM_inspected",
+    "electrical_fault",
+    "fuel_CNG",
+    "fuel_Diesel",
+    "fuel_Electric",
+    "fuel_Petrol",
+    "class_Hatchback",
+    "class_SUV",
+    "class_Sedan",
+    "usage_City",
+    "usage_Highway",
+    "usage_Mixed"
+  ],
+  "categorical_onehot_columns": {
+    "fuel_type": [
+      "CNG",
+      "Diesel",
+      "Electric",
+      "Petrol"
+    ],
+    "vehicle_class": [
+      "Hatchback",
+      "SUV",
+      "Sedan"
+    ],
+    "usage_type": [
+      "City",
+      "Highway",
+      "Mixed"
+    ]
+  },
+  "clip_output_to": [
+    0,
+    100
+  ],
+  "python_vs_onnx_parity_max_abs_diff": 8.392333984375e-05,
+  "source_metrics": "backend/ml/health_score_metrics.json (test MAE/R2 against the rule-engine baseline label -- see design doc 16.3 for why this is a baseline-approximation metric, not a real-world validation metric)"
+}
