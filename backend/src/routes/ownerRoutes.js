@@ -6,9 +6,11 @@ import {
   getOwnerVehicleHistory,
   getOwnerVehicleAlerts,
   updateOwnerProfile,
-} from '../controllers/ownerController.js';
+} from '../controllers/supabaseController.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+router.use(authenticate, requireRole('customer'));
 
 router.get('/vehicles', getOwnerVehicles);
 router.get('/vehicles/:id/dashboard', getOwnerVehicleDashboard);

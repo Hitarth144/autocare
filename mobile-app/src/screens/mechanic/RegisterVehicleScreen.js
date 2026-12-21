@@ -14,6 +14,8 @@ import { useAuth } from '../../context/AuthContext';
 import { AppIcon } from '../../components/ui';
 
 const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
+const VEHICLE_CLASSES = ['Hatchback', 'Sedan', 'SUV'];
+const USAGE_TYPES = ['City', 'Highway', 'Mixed'];
 
 export default function RegisterVehicleScreen({ navigation }) {
   const { user } = useAuth();
@@ -24,6 +26,8 @@ export default function RegisterVehicleScreen({ navigation }) {
   const [variant, setVariant] = useState('');
   const [year, setYear] = useState('2023');
   const [fuelType, setFuelType] = useState('Petrol');
+  const [vehicleClass, setVehicleClass] = useState('Sedan');
+  const [usageType, setUsageType] = useState('City');
   const [odometerKm, setOdometerKm] = useState('');
 
   // Customer details
@@ -95,6 +99,8 @@ export default function RegisterVehicleScreen({ navigation }) {
           variant: variant.trim(),
           year: parseInt(year, 10) || new Date().getFullYear(),
           fuelType,
+          vehicleClass,
+          usageType,
           odometerKm: parseInt(cleanOdo, 10),
           ownerName: ownerName.trim() || 'Valued Customer',
           ownerPhone: cleanPhone,
@@ -109,12 +115,12 @@ export default function RegisterVehicleScreen({ navigation }) {
 
       Alert.alert(
         'Vehicle Registered',
-        `${cleanReg} has been registered successfully. Opening vehicle profile hub now.`,
+        `${cleanReg} has been registered successfully. Let's photograph the car and start its first inspection.`,
         [
           {
-            text: 'Open Profile',
+            text: 'Continue',
             onPress: () => {
-              navigation.navigate('VehicleProfile', { vehicleId: newVehicle.id });
+              navigation.navigate('VehiclePhotoCapture', { vehicleId: newVehicle.id });
             },
           },
         ]
@@ -229,6 +235,50 @@ export default function RegisterVehicleScreen({ navigation }) {
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Vehicle Class *</Text>
+            <View style={styles.fuelTypeRow}>
+              {VEHICLE_CLASSES.map((vc) => (
+                <TouchableOpacity
+                  key={vc}
+                  style={[styles.fuelPill, vehicleClass === vc && styles.fuelPillActive]}
+                  onPress={() => setVehicleClass(vc)}
+                >
+                  <Text
+                    style={[styles.fuelPillText, vehicleClass === vc && styles.fuelPillTextActive]}
+                  >
+                    {vc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.classHint}>
+              Used to judge brake pad wear against this vehicle's own spec, not a flat number for every car.
+            </Text>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Usage Type *</Text>
+            <View style={styles.fuelTypeRow}>
+              {USAGE_TYPES.map((ut) => (
+                <TouchableOpacity
+                  key={ut}
+                  style={[styles.fuelPill, usageType === ut && styles.fuelPillActive]}
+                  onPress={() => setUsageType(ut)}
+                >
+                  <Text
+                    style={[styles.fuelPillText, usageType === ut && styles.fuelPillTextActive]}
+                  >
+                    {ut}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.classHint}>
+              Highway driving wears brakes, tyres and suspension faster than city driving — used by the health-score model as context, not a fixed penalty.
+            </Text>
           </View>
 
           <View style={styles.inputGroup}>
@@ -443,6 +493,12 @@ const styles = StyleSheet.create({
   fuelPillTextActive: {
     color: '#fff',
     fontWeight: '700',
+  },
+  classHint: {
+    fontSize: 10.5,
+    color: colors.textMuted,
+    marginTop: 5,
+    lineHeight: 14,
   },
   btn: {
     backgroundColor: colors.primary,

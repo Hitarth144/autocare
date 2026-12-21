@@ -47,12 +47,16 @@ You can run every part of the application right inside **VS Code** using its bui
    ```
 3. Start Expo:
    ```bash
-   npx expo start
+   npx expo start --lan
    ```
 4. **Choose how you want to preview the app:**
    * **On your Android Phone (Best for demo):** Install the free **Expo Go** app from Google Play Store and scan the QR code in the terminal.
    * **In your Web Browser:** Simply press **`w`** in the terminal to view the mobile screens in Chrome/Edge.
    * **In Android Emulator:** Press **`a`** in the terminal (if Android Studio is installed).
+
+For Android Expo Go, start the backend on port 5000 and connect the phone and computer to the same Wi-Fi. Open the Expo LAN QR code. Leave `EXPO_PUBLIC_API_URL` unset for automatic detection. You can verify access by opening `http://<computer-ip>:5000/health` on the phone.
+
+After the first successful connection, the app can find the same backend on a new IP in the same /24 address range when a connection check or API call runs. If the app reloads after the computer's IP has already changed, or the computer moves to a different address range, restart Expo and scan its current LAN QR code.
 
 > **Unified Mobile Login (Auto-Detects Role):**
 > * **Owner (2 Cars in Garage):** Phone `9876543210` • Password `OwnerPass@123`

@@ -1,5 +1,16 @@
 import { calculateVehicleHealth } from '../engines/healthEngine.js';
 
+// Used by the ML Health Engine to judge brake pad wear relative to this
+// vehicle's own spec rather than a flat number for every car
+// (see claude/ml-health-engine-design.md section 16.5).
+export const VEHICLE_CLASSES = ['Hatchback', 'Sedan', 'SUV'];
+
+// Used by the ML Health Engine as a wear-rate context signal (highway driving
+// wears brakes/tyres/suspension faster than city driving) -- captured once at
+// registration, not re-entered per service
+// (see claude/ml-health-engine-design.md section 16.8).
+export const USAGE_TYPES = ['City', 'Highway', 'Mixed'];
+
 // Central in-memory repository with relational integrity and seed data
 export let vehiclesDb = [
   {
@@ -10,6 +21,8 @@ export let vehiclesDb = [
     variant: 'SX(O) Turbo',
     year: 2022,
     fuelType: 'Diesel',
+    vehicleClass: 'SUV',
+    usageType: 'Mixed',
     odometerKm: 34800,
     isArchived: false,
     archiveReason: null,
@@ -30,6 +43,8 @@ export let vehiclesDb = [
     variant: 'ZX i-VTEC',
     year: 2020,
     fuelType: 'Petrol',
+    vehicleClass: 'Sedan',
+    usageType: 'City',
     odometerKm: 58200,
     isArchived: false,
     archiveReason: null,
@@ -50,6 +65,8 @@ export let vehiclesDb = [
     variant: 'Empowered+ Max',
     year: 2023,
     fuelType: 'Electric',
+    vehicleClass: 'SUV',
+    usageType: 'City',
     odometerKm: 18400,
     isArchived: false,
     archiveReason: null,
@@ -70,6 +87,8 @@ export let vehiclesDb = [
     variant: 'ZXi+ DualTone',
     year: 2019,
     fuelType: 'Petrol',
+    vehicleClass: 'Hatchback',
+    usageType: 'Highway',
     odometerKm: 76800,
     isArchived: false,
     archiveReason: null,
@@ -125,7 +144,10 @@ export const createVehicle = (req, res) => {
     variant = '',
     year,
     fuelType,
+    vehicleClass,
+    usageType,
     odometerKm,
+    ownerId,
     ownerName,
     ownerPhone,
     ownerEmail = '',
@@ -137,6 +159,20 @@ export const createVehicle = (req, res) => {
     return res.status(400).json({
       success: false,
       message: 'Registration number, make, model, year, fuel type, odometer, and customer phone are required.',
+    });
+  }
+
+  if (vehicleClass && !VEHICLE_CLASSES.includes(vehicleClass)) {
+    return res.status(400).json({
+      success: false,
+      message: `Vehicle class must be one of: ${VEHICLE_CLASSES.join(', ')}.`,
+    });
+  }
+
+  if (usageType && !USAGE_TYPES.includes(usageType)) {
+    return res.status(400).json({
+      success: false,
+      message: `Usage type must be one of: ${USAGE_TYPES.join(', ')}.`,
     });
   }
 
@@ -157,10 +193,17 @@ export const createVehicle = (req, res) => {
     variant: variant.trim(),
     year: parseInt(year, 10),
     fuelType: fuelType.trim(),
+    vehicleClass: vehicleClass || 'Sedan',
+    usageType: usageType || 'City',
     odometerKm: parseInt(odometerKm, 10),
     isArchived: false,
     archiveReason: null,
-    ownerId: `own-${ownerPhone.replace(/[^0-9]/g, '').slice(-4)}`,
+    // Prefer the real customer profile id when the caller has one (e.g. the
+    // web-admin Register Vehicle form, which looks the owner up from the
+    // real /api/customers list -- see claude/ml-health-engine-design.md
+    // section 17). Falls back to the old phone-derived pseudo-id for any
+    // caller that doesn't pass one, so existing behavior is unchanged.
+    ownerId: ownerId || `own-${ownerPhone.replace(/[^0-9]/g, '').slice(-4)}`,
     ownerName: (ownerName || 'Customer').trim(),
     ownerPhone: ownerPhone.trim(),
     ownerEmail: ownerEmail.trim().toLowerCase(),
@@ -188,6 +231,8 @@ export const updateVehicle = (req, res) => {
     variant,
     year,
     fuelType,
+    vehicleClass,
+    usageType,
     odometerKm,
     ownerName,
     ownerPhone,
@@ -203,6 +248,20 @@ export const updateVehicle = (req, res) => {
     });
   }
 
+  if (vehicleClass !== undefined && !VEHICLE_CLASSES.includes(vehicleClass)) {
+    return res.status(400).json({
+      success: false,
+      message: `Vehicle class must be one of: ${VEHICLE_CLASSES.join(', ')}.`,
+    });
+  }
+
+  if (usageType !== undefined && !USAGE_TYPES.includes(usageType)) {
+    return res.status(400).json({
+      success: false,
+      message: `Usage type must be one of: ${USAGE_TYPES.join(', ')}.`,
+    });
+  }
+
   const updated = {
     ...current,
     manufacturer: manufacturer !== undefined ? manufacturer.trim() : current.manufacturer,
@@ -210,6 +269,8 @@ export const updateVehicle = (req, res) => {
     variant: variant !== undefined ? variant.trim() : current.variant,
     year: year !== undefined ? parseInt(year, 10) : current.year,
     fuelType: fuelType !== undefined ? fuelType.trim() : current.fuelType,
+    vehicleClass: vehicleClass !== undefined ? vehicleClass : current.vehicleClass,
+    usageType: usageType !== undefined ? usageType : current.usageType,
     odometerKm: odometerKm !== undefined ? parseInt(odometerKm, 10) : current.odometerKm,
     ownerName: ownerName !== undefined ? ownerName.trim() : current.ownerName,
     ownerPhone: ownerPhone !== undefined ? ownerPhone.trim() : current.ownerPhone,

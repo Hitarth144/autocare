@@ -54,6 +54,32 @@ export const generateRecommendations = (vehicleId, inspectionId, rawReadings, cu
     }
   }
 
+  // General Condition (reported symptoms -- see
+  // claude/ml-health-engine-design.md section 16.8)
+  if (rawReadings.generalCondition && rawReadings.generalCondition.vibrationReported) {
+    recommendations.push({
+      vehicleId,
+      inspectionId,
+      component: 'GENERAL',
+      detectedFinding: 'Vibration reported while driving.',
+      recommendedAction: 'Check wheel balance/alignment and inspect brakes and suspension.',
+      priority: 'MEDIUM',
+      timeframe: 'Next workshop visit',
+    });
+  }
+
+  if (rawReadings.generalCondition && rawReadings.generalCondition.unusualNoiseReported) {
+    recommendations.push({
+      vehicleId,
+      inspectionId,
+      component: 'GENERAL',
+      detectedFinding: 'Unusual noise reported.',
+      recommendedAction: 'Road-test and isolate the noise source before next long trip.',
+      priority: 'MEDIUM',
+      timeframe: 'Next workshop visit',
+    });
+  }
+
   // Odometer intervals
   if (currentOdometerKm && currentOdometerKm % 10000 > 9000) {
     recommendations.push({

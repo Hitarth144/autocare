@@ -1,23 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme/colors';
-import { AppIcon } from '../components/ui';
+import { useTheme } from '../context/ThemeContext';
+import { ThemeQuickPill } from '../components/ThemeToggle';
 
 export default function ChangePasswordScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const { updatePassword, user } = useAuth();
+  const { completePasswordChange, user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const handleUpdate = async () => {
+  const handleUpdate = () => {
     setError('');
     if (!newPassword || !confirmPassword) {
       setError('Please fill in both fields.');
@@ -32,18 +35,18 @@ export default function ChangePasswordScreen() {
       return;
     }
 
-    try {
-      await updatePassword(newPassword);
-    } catch (err) {
-      setError(err?.message || 'Password could not be updated.');
-    }
+    completePasswordChange();
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
+      <View style={styles.topActionRow}>
+        <ThemeQuickPill />
+      </View>
       <View style={styles.content}>
         <View style={styles.badge}>
-          <AppIcon name="lock-reset" size={30} color={colors.primary} />
+          <Text style={styles.icon}>🔐</Text>
         </View>
 
         <Text style={styles.title}>Update Temporary Password</Text>
@@ -88,92 +91,98 @@ export default function ChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-  },
-  badge: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    backgroundColor: '#f59e0b15',
-    borderWidth: 1,
-    borderColor: '#f59e0b30',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  icon: {
-    fontSize: 28,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 6,
-    marginBottom: 24,
-    lineHeight: 18,
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  errorText: {
-    backgroundColor: '#f43f5e15',
-    borderWidth: 1,
-    borderColor: '#f43f5e30',
-    color: colors.danger,
-    padding: 10,
-    borderRadius: 12,
-    fontSize: 12,
-    marginBottom: 16,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: 6,
-    textTransform: 'uppercase',
-  },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: colors.text,
-  },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  buttonText: {
-    color: '#020617',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    topActionRow: {
+      alignItems: 'flex-end',
+      paddingHorizontal: 20,
+      paddingTop: 12,
+    },
+    content: {
+      flex: 1,
+      justifyContent: 'center',
+      padding: 24,
+    },
+    badge: {
+      width: 60,
+      height: 60,
+      borderRadius: 20,
+      backgroundColor: colors.warningSoft,
+      borderWidth: 1,
+      borderColor: colors.warningBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      alignSelf: 'center',
+      marginBottom: 16,
+    },
+    icon: {
+      fontSize: 28,
+    },
+    title: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: colors.text,
+      textAlign: 'center',
+    },
+    subtitle: {
+      fontSize: 12,
+      color: colors.textMuted,
+      textAlign: 'center',
+      marginTop: 6,
+      marginBottom: 24,
+      lineHeight: 18,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 24,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+    },
+    errorText: {
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+      color: colors.dangerText,
+      padding: 10,
+      borderRadius: 12,
+      fontSize: 12,
+      marginBottom: 16,
+    },
+    inputGroup: {
+      marginBottom: 16,
+    },
+    label: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.textMuted,
+      marginBottom: 6,
+      textTransform: 'uppercase',
+    },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 14,
+      color: colors.text,
+    },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: 14,
+      paddingVertical: 14,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    buttonText: {
+      color: colors.onPrimary,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+  });

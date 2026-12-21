@@ -1,10 +1,11 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 
-// Pages
+// Fleet & Operations Pages (For Standard Admin)
 import Dashboard from './pages/Dashboard';
 import Vehicles from './pages/Vehicles';
 import Owners from './pages/Owners';
@@ -14,19 +15,19 @@ import SafetyAlerts from './pages/SafetyAlerts';
 import ServiceRecords from './pages/ServiceRecords';
 import Recommendations from './pages/Recommendations';
 import Login from './pages/Login';
-import FirstAdminSetup from './pages/FirstAdminSetup';
 
-// Administrative pages
+// Super Admin Pages (Dedicated to Managing Admins & Governance)
+import AdminManagement from './pages/SuperAdmin/AdminManagement';
 import AuditLogs from './pages/SuperAdmin/AuditLogs';
 import RulesConfig from './pages/SuperAdmin/RulesConfig';
 
 const Layout = ({ children }) => {
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col text-slate-100">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col text-slate-900 dark:text-slate-100 transition-colors">
       <Navbar />
-      <div className="flex-1 flex flex-col lg:flex-row">
+      <div className="flex-1 flex">
         <Sidebar />
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full min-w-0 overflow-y-auto">
+        <main className="flex-1 p-6 max-w-7xl mx-auto w-full overflow-y-auto">
           {children}
         </main>
       </div>
@@ -34,45 +35,64 @@ const Layout = ({ children }) => {
   );
 };
 
-const ProtectedRoute = ({ children }) => {
-  const { user, loading, adminExists, adminCheckLoading, adminCheckError, retryAdminCheck } = useAuth();
-
-  if (loading) return <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600">Restoring your session…</div>;
-
-  if (adminCheckLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300">Checking admin setup…</div>;
-
-  if (adminCheckError) return <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4"><div className="space-y-3 text-center"><p className="text-rose-300">{adminCheckError}</p><button onClick={retryAdminCheck} className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-sm">Retry admin check</button></div></div>;
+// Route protection with strict role separation:
+// - Operations & Fleet routes are for Regular Admins.
+// - Super Admin Controls routes are exclusively for Super Admins.
+const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly = false }) => {
+  const { user, isSuperAdmin } = useAuth();
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (user.role !== 'admin') return <Navigate to={adminExists === false ? '/setup' : '/login'} replace />;
+  // Regular admin cannot access Super Admin governance pages
+  if (requireSuperAdmin && !isSuperAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  // Super Admin is dedicated to managing admins and does not manage day-to-day fleet
+  if (requireAdminOnly && isSuperAdmin) {
+    return <Navigate to="/super/admins" replace />;
+  }
 
   return <Layout>{children}</Layout>;
 };
 
+// Dynamic root redirect based on role
+const RootRedirect = () => {
+  const { user, isSuperAdmin } = useAuth();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (isSuperAdmin) {
+    return <Navigate to="/super/admins" replace />;
+  }
+
+  return (
+    <ProtectedRoute requireAdminOnly={true}>
+      <Dashboard />
+    </ProtectedRoute>
+  );
+};
+
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/setup" element={<FirstAdminSetup />} />
 
-          {/* Admin operations */}
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <Dashboard />
-              </ProtectedRoute>
-            }
-          />
+          {/* Root dynamic route */}
+          <Route path="/" element={<RootRedirect />} />
+
+          {/* Standard Admin Fleet & Operations Routes */}
           <Route
             path="/vehicles"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <Vehicles />
               </ProtectedRoute>
             }
@@ -80,7 +100,7 @@ function App() {
           <Route
             path="/owners"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <Owners />
               </ProtectedRoute>
             }
@@ -88,7 +108,7 @@ function App() {
           <Route
             path="/mechanics"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <Mechanics />
               </ProtectedRoute>
             }
@@ -96,7 +116,7 @@ function App() {
           <Route
             path="/inspections"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <Inspections />
               </ProtectedRoute>
             }
@@ -104,7 +124,7 @@ function App() {
           <Route
             path="/safety-alerts"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <SafetyAlerts />
               </ProtectedRoute>
             }
@@ -112,7 +132,7 @@ function App() {
           <Route
             path="/services"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <ServiceRecords />
               </ProtectedRoute>
             }
@@ -120,34 +140,47 @@ function App() {
           <Route
             path="/recommendations"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireAdminOnly={true}>
                 <Recommendations />
               </ProtectedRoute>
             }
           />
 
-          {/* Administrative governance */}
+          {/* Super Admin Exclusive Governance (Managing Admins & Rules) */}
           <Route
-            path="/admin/audit-logs"
+            path="/super/admins"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireSuperAdmin={true}>
+                <AdminManagement />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/super/audit-logs"
+            element={
+              <ProtectedRoute requireSuperAdmin={true}>
                 <AuditLogs />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/admin/rules"
+            path="/super/rules"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requireSuperAdmin={true}>
                 <RulesConfig />
               </ProtectedRoute>
             }
           />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Catch-all */}
+          <Route
+            path="*"
+            element={<RootRedirect />}
+          />
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

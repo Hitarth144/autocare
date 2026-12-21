@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { hostname } from 'node:os';
 import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -8,9 +10,11 @@ import serviceRoutes from './routes/serviceRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import ownerRoutes from './routes/ownerRoutes.js';
-import damageRoutes from './routes/damageRoutes.js';
 
 const app = express();
+const instanceId = createHash('sha256')
+  .update(`autocare:${yhostname()}:${process.env.PORT || 5000}`)
+  .digest('hex');
 
 // Middlewares
 app.use(cors());
@@ -32,13 +36,13 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/owner', ownerRoutes);
-app.use('/api/damage', damageRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.json({
     status: 'UP',
     system: 'Auto Care Intelligence API',
+    instanceId,
     scoringEngine: 'v1.0.2',
     timestamp: new Date().toISOString(),
   });

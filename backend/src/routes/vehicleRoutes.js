@@ -5,9 +5,11 @@ import {
   createVehicle,
   updateVehicle,
   archiveVehicle,
-} from '../controllers/vehicleController.js';
+} from '../controllers/supabaseController.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+router.use(authenticate, requireRole('mechanic', 'admin'));
 
 router.get('/', searchVehicles);
 router.get('/:id', getVehicleById);

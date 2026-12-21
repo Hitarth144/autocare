@@ -1,0 +1,122 @@
+{
+  "metrics": {
+    "train": {
+      "mae": 0.5692741870880127,
+      "rmse": 0.8208938718310756,
+      "r2": 0.9970316886901855,
+      "n": 7403
+    },
+    "val": {
+      "mae": 1.0920677185058594,
+      "rmse": 1.7119018066803167,
+      "r2": 0.9874148964881897,
+      "n": 1571
+    },
+    "test": {
+      "mae": 1.0740159749984741,
+      "rmse": 1.6639728790649786,
+      "r2": 0.9880433678627014,
+      "n": 1568
+    }
+  },
+  "naive_baseline_test_mae": 13.72073881727485,
+  "feature_cols": [
+    "fuel_type",
+    "vehicle_class",
+    "usage_type",
+    "age_years",
+    "odometer_km",
+    "inspection_coverage_pct",
+    "prior_services_count",
+    "prior_services_total_cost",
+    "days_since_last_service",
+    "dl_unresolved_damage_count",
+    "vibration_reported",
+    "unusual_noise_reported",
+    "BRAKES_inspected",
+    "brakes_pad_mm",
+    "brakes_disc_bad",
+    "brakes_pad_wear_pct",
+    "brakes_oem_new_mm_ref",
+    "TYRES_inspected",
+    "tyres_tread_mm",
+    "tyres_bulge_or_crack",
+    "BATTERY_inspected",
+    "battery_voltage",
+    "battery_load_test_passed",
+    "ENGINE_inspected",
+    "engine_oil_bad",
+    "engine_leak_present",
+    "SUSPENSION_inspected",
+    "suspension_leak",
+    "TRANSMISSION_inspected",
+    "transmission_hard_shift",
+    "COOLING_SYSTEM_inspected",
+    "cooling_leak",
+    "ELECTRICAL_SYSTEM_inspected",
+    "electrical_fault"
+  ],
+  "best_iteration": 985,
+  "top_features_by_gain": [
+    [
+      "odometer_km",
+      2768.183837890625
+    ],
+    [
+      "engine_oil_bad",
+      1601.2054443359375
+    ],
+    [
+      "brakes_pad_mm",
+      871.270751953125
+    ],
+    [
+      "age_years",
+      847.7172241210938
+    ],
+    [
+      "tyres_tread_mm",
+      661.8494262695312
+    ],
+    [
+      "battery_load_test_passed",
+      633.1263427734375
+    ],
+    [
+      "battery_voltage",
+      597.1771240234375
+    ],
+    [
+      "suspension_leak",
+      541.7447509765625
+    ],
+    [
+      "cooling_leak",
+      413.219482421875
+    ],
+    [
+      "transmission_hard_shift",
+      367.4349060058594
+    ],
+    [
+      "tyres_bulge_or_crack",
+      344.33453369140625
+    ],
+    [
+      "engine_leak_present",
+      268.2781066894531
+    ],
+    [
+      "electrical_fault",
+      174.79833984375
+    ],
+    [
+      "brakes_pad_wear_pct",
+      161.7118682861328
+    ],
+    [
+      "inspection_coverage_pct",
+      132.2330322265625
+    ]
+  ]
+}

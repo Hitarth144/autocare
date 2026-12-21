@@ -6,9 +6,11 @@ import {
   updateServiceDraft,
   correctService,
   voidService,
-} from '../controllers/serviceController.js';
+} from '../controllers/supabaseController.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+router.use(authenticate, requireRole('mechanic', 'admin'));
 
 router.get('/', getServices);
 router.get('/:id', getServiceById);
