@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,8 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
 import { AppIcon, Header, IconButton } from '../../components/ui';
 
 const FILTER_TABS = [
@@ -21,28 +20,21 @@ const FILTER_TABS = [
 ];
 
 export default function ServiceHistoryScreen() {
-  const { user, selectedVehicleId, switchVehicle } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, vehicle: car, snapshot, loading, error, refresh } = useOwnerData();
   const [filter, setFilter] = useState('ALL');
-  const [, setRefreshKey] = useState(0);
 
   // Selected Detail Modals
   const [selectedInspection, setSelectedInspection] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
 
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const car = currentVehicleId ? dataStore.getVehicleById(currentVehicleId) : null;
-  const timeline = currentVehicleId ? dataStore.getOwnerVehicleHistory(currentVehicleId, filter) : [];
+  const timeline = (snapshot?.history || []).filter((item) => filter === 'ALL' || item.type === (filter === 'INSPECTIONS' ? 'INSPECTION' : 'SERVICE'));
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={styles.emptyText}>Loading vehicle history…</Text> : null}
+        {error ? <View><Text style={styles.emptyText}>Could not load vehicle history: {error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyText}>Retry</Text></TouchableOpacity></View> : null}
         {/* Header */}
         <Header eyebrow="SERVICE HISTORY" title="Vehicle history" subtitle={`Inspections, workshop services, and repairs for ${car?.regNumber || 'your car'}.`} />
 

@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   Modal,
   StatusBar,
 } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { useTheme } from '../../context/ThemeContext';
-import { dataStore } from '../../services/dataStore';
 
 const FILTER_TABS = [
   { id: 'ALL', label: 'All Records' },
@@ -20,27 +19,16 @@ const FILTER_TABS = [
 ];
 
 export default function ServicePassportScreen() {
-  const { user, selectedVehicleId } = useAuth();
+  const { vehicles, currentVehicleId, vehicle: car, snapshot, loading, error, refresh } = useOwnerData();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [filter, setFilter] = useState('ALL');
-  const [, setRefreshKey] = useState(0);
 
   // Selected Detail Modals
   const [selectedService, setSelectedService] = useState(null);
   const [selectedInspection, setSelectedInspection] = useState(null);
 
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const car = currentVehicleId ? dataStore.getVehicleById(currentVehicleId) : null;
-  const timeline = currentVehicleId
-    ? dataStore.getOwnerVehicleHistory(currentVehicleId, filter)
-    : [];
+  const timeline = (snapshot?.history || []).filter((item) => filter === 'ALL' || item.type === (filter === 'INSPECTIONS' ? 'INSPECTION' : 'SERVICE'));
 
   return (
     <SafeAreaView style={styles.container}>
@@ -85,6 +73,8 @@ export default function ServicePassportScreen() {
 
       {/* Timeline List */}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {loading ? <Text style={styles.emptySub}>Loading vehicle history…</Text> : null}
+        {error ? <View><Text style={styles.emptySub}>Could not load vehicle history: {error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyTitle}>Retry</Text></TouchableOpacity></View> : null}
         {timeline.length > 0 ? (
           timeline.map((item) => {
             const isInspection = item.type === 'INSPECTION';
@@ -242,7 +232,7 @@ export default function ServicePassportScreen() {
                 <View style={styles.workBox}>
                   <Text style={styles.boxLabel}>WORK PERFORMED</Text>
                   <Text style={styles.boxText}>
-                    {selectedService.workPerformed || 'Standard maintenance performed.'}
+                    {selectedService.workPerformed || 'Work details not recorded.'}
                   </Text>
                   {selectedService.remarks ? (
                     <Text style={styles.remarksText}>

@@ -6,8 +6,10 @@ import {
   StyleSheet,
   StatusBar,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { registerRootComponent } from 'expo';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 
@@ -37,7 +39,7 @@ import AddServiceScreen from './src/screens/mechanic/AddServiceScreen';
 import MechanicDashboard from './src/screens/mechanic/MechanicDashboard';
 
 function MainApp() {
-  const { user, role, needsPasswordChange } = useAuth();
+  const { user, role, needsPasswordChange, authLoading } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -45,6 +47,10 @@ function MainApp() {
   const [ownerTab, setOwnerTab] = useState('MyVehicle'); // MyVehicle, Passport, Account
   const [mechanicScreen, setMechanicScreen] = useState('TodaysJobs'); // TodaysJobs, JobDetail, JobWorkflow, JobHistory, MechanicProfile, etc.
   const [mechanicScreenParams, setMechanicScreenParams] = useState({});
+
+  if (authLoading && !user) {
+    return <View style={[styles.appContainer, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
+  }
 
   if (!user) {
     return <LoginScreen />;
@@ -220,11 +226,13 @@ function ThemedRootShell() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <ThemedRootShell />
-      </AuthProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <ThemedRootShell />
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 

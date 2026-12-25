@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,8 @@ import {
   Alert,
   StatusBar,
 } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { AppIcon, Button, Header, IconButton } from '../../components/ui';
 
 const ALERT_FILTERS = [
@@ -21,32 +20,28 @@ const ALERT_FILTERS = [
 ];
 
 export default function NotificationsScreen() {
-  const { user, selectedVehicleId, switchVehicle } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, vehicle: car, snapshot, loading, error, refresh, markAllRead, markRead } = useOwnerData();
   const [filter, setFilter] = useState('ALL');
-  const [, setRefreshKey] = useState(0);
 
   // Selected Detail Modal
   const [selectedAlert, setSelectedAlert] = useState(null);
 
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
+  const alerts = (snapshot?.alerts || []).filter((item) => filter === 'ALL' || (filter === 'UNREAD' ? !item.read : item.condition === 'critical' || /critical/i.test(`${item.title} ${item.message}`)));
 
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const car = currentVehicleId ? dataStore.getVehicleById(currentVehicleId) : null;
-  const alerts = currentVehicleId ? dataStore.getOwnerVehicleAlerts(currentVehicleId, filter) : [];
-
-  const handleMarkAllRead = () => {
-    if (currentVehicleId) {
-      dataStore.markAllAlertsRead(currentVehicleId);
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllRead();
       Alert.alert('Updated', 'All notifications marked as read.');
+    } catch (readError) {
+      Alert.alert('Error', readError.message || 'Could not update notifications.');
     }
   };
 
-  const handleOpenAlert = (alert) => {
-    dataStore.markAlertRead(alert.id);
+  const handleOpenAlert = async (alert) => {
+    if (alert.isNotification) {
+      try { await markRead(alert.id); }
+      catch (readError) { Alert.alert('Error', readError.message || 'Could not update notification.'); }
+    }
     setSelectedAlert(alert);
   };
 
@@ -54,6 +49,8 @@ export default function NotificationsScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={styles.emptyText}>Loading notifications…</Text> : null}
+        {error ? <View><Text style={styles.emptyTitle}>Could not load notifications: {error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyTitle}>Retry</Text></TouchableOpacity></View> : null}
         {/* Header */}
         <Header eyebrow="UPDATES" title="Safety alerts" subtitle={`Notices and advisories for ${car?.regNumber || 'your vehicle'}.`} right={<Button title="Mark read" variant="secondary" onPress={handleMarkAllRead} />} />
 

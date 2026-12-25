@@ -5,8 +5,9 @@ import { useNavigate } from 'react-router-dom';
 import { Car, Mail, ArrowRight, Lock, Sun, Moon } from 'lucide-react';
 
 const Login = () => {
-  const [email, setEmail] = useState('admin@autocare.com');
-  const [password, setPassword] = useState('SuperSecret@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [selectedRole, setSelectedRole] = useState('ADMIN');
   const [error, setError] = useState('');
   const { login, loading } = useAuth();
   const { theme, setTheme } = useTheme();
@@ -22,14 +23,14 @@ const Login = () => {
     }
 
     try {
-      const res = await login(email, password);
-      if (res?.user?.role === 'SUPER_ADMIN') {
+      const res = await login(email, password, selectedRole);
+      if (res?.user?.role === 'SUPER_ADMIN' || res?.user?.role === 'super_admin') {
         navigate('/super/admins');
       } else {
         navigate('/');
       }
     } catch (err) {
-      setError('Invalid credentials or unauthorized administrative role.');
+      setError(err?.message || 'Invalid credentials or unauthorized administrative role.');
     }
   };
 
@@ -128,23 +129,31 @@ const Login = () => {
           </button>
         </form>
 
-        {/* Quick Fill for College Demo / Viva */}
+        {/* Portal Role Selection (enforced against public.profiles on login) */}
         <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
-          <p className="text-[11px] text-slate-500 text-center font-medium">Quick Demo Accounts:</p>
+          <p className="text-[11px] text-slate-500 text-center font-medium">Portal Role:</p>
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <button
               type="button"
-              onClick={() => fillQuickLogin('admin@autocare.com')}
-              className="p-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20 font-semibold transition-colors text-center"
+              onClick={() => setSelectedRole('ADMIN')}
+              className={`p-2 rounded-lg border font-semibold transition-colors text-center ${
+                selectedRole === 'ADMIN'
+                  ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-500/40'
+                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+              }`}
             >
-              Super Admin
+              Admin
             </button>
             <button
               type="button"
-              onClick={() => fillQuickLogin('ahmedabad.admin@autocare.com')}
-              className="p-2 rounded-lg bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/20 font-semibold transition-colors text-center"
+              onClick={() => setSelectedRole('SUPER_ADMIN')}
+              className={`p-2 rounded-lg border font-semibold transition-colors text-center ${
+                selectedRole === 'SUPER_ADMIN'
+                  ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+              }`}
             >
-              Branch Admin
+              Super Admin
             </button>
           </div>
         </div>

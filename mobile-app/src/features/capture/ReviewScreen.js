@@ -10,6 +10,7 @@ import {
 import { colors } from '../../theme/colors';
 
 const CONDITIONS = ['good', 'warning', 'critical', 'unclear'];
+const DAMAGE_CLASSES = ['crack', 'dent', 'glass_shatter', 'lamp_broken', 'normal', 'scratch', 'tire_flat'];
 
 export default function ReviewScreen({ task, component, aiResult, imagePath, onConfirm, onRetake }) {
   const initialData = aiResult?.data || {};
@@ -34,21 +35,52 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
       ? String(initialData.total_cost)
       : '',
   );
+  const [finalClass, setFinalClass] = useState(
+    initialData.final_class || initialData.predicted_class || 'normal',
+  );
 
   const handleConfirm = () => {
     let confirmedData = { ...initialData };
 
     if (task === 'plate') {
       confirmedData = { registration_number: registrationNumber.trim().toUpperCase() || null };
+    } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
+      };
     } else if (task === 'odometer') {
       const parsed = Number(odometerKm);
       confirmedData = { km: Number.isFinite(parsed) && odometerKm.trim() ? parsed : null };
+    } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
+      };
     } else if (task === 'component') {
       confirmedData = {
         ...initialData,
         component: component || initialData.component,
         condition,
         recommendation: recommendation.trim() || null,
+      } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
+      };
+    };
+    } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
       };
     } else if (task === 'bill') {
       const parsedCost = Number(totalCost);
@@ -56,6 +88,20 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
         ...initialData,
         service_date: serviceDate.trim() || null,
         total_cost: Number.isFinite(parsedCost) && totalCost.trim() ? parsedCost : null,
+      } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
+      };
+    };
+    } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
       };
     }
 
@@ -66,6 +112,13 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
       confidence,
       image_path: imagePath || null,
       isMock,
+    } else if (task === 'damage') {
+      confirmedData = {
+        predicted_class: initialData.predicted_class || finalClass,
+        damage_confidence: initialData.damage_confidence ?? 0,
+        mechanic_confirmed: true,
+        final_class: finalClass,
+      };
     });
   };
 
@@ -199,6 +252,28 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
             <Text style={styles.emptyDamage}>No damage was detected. Verify the photo before confirming.</Text>
           )}
           <Text style={styles.damageHint}>Please verify all detections before confirming.</Text>
+        </View>
+      )}
+
+      {task === 'damage' && (
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            AI Prediction: {initialData.predicted_class || '—'} ({Math.round((initialData.damage_confidence ?? 0) * 100)}%)
+          </Text>
+          <Text style={[styles.label, { marginTop: 10 }]}>Confirm or Change Damage Class</Text>
+          <View style={styles.chipRow}>
+            {DAMAGE_CLASSES.map((cls) => (
+              <TouchableOpacity
+                key={cls}
+                style={[styles.chip, finalClass === cls && styles.chipActive]}
+                onPress={() => setFinalClass(cls)}
+              >
+                <Text style={[styles.chipText, finalClass === cls && styles.chipTextActive]}>
+                  {cls.replace('_', ' ').toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       )}
 

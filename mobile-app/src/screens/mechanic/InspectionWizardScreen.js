@@ -12,9 +12,11 @@ import {
   Alert,
   Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
+import { saveInspection } from '../../services/supabaseData';
 
 const COMPONENTS_LIST = [
   { id: 'ENGINE', name: 'Engine', label: 'Engine', icon: '⚙️' },
@@ -35,10 +37,10 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const capturedPhotos = route?.params?.capturedPhotos || [];
 
   const [activeTab, setActiveTab] = useState('ENGINE');
-  const [vehicles, setVehicles] = useState([]);
+  const { vehicles, inspections, loading: dataLoading, error: dataError, refresh } = useMechanicData();
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId || '');
-  const [regNumber, setRegNumber] = useState('GJ-01-AB-1234');
-  const [odometerKm, setOdometerKm] = useState('34800');
+  const [regNumber, setRegNumber] = useState('');
+  const [odometerKm, setOdometerKm] = useState('');
 
   // Amendment Reason (if amending)
   const [amendReason, setAmendReason] = useState('');
@@ -48,57 +50,57 @@ export default function InspectionWizardScreen({ route, navigation }) {
 
   // Active Components Toggles (Mechanic can inspect all 8 or select specific ones)
   const [inspectedMap, setInspectedMap] = useState({
-    ENGINE: true,
-    BATTERY: true,
-    BRAKES: true,
-    TYRES: true,
-    SUSPENSION: true,
-    TRANSMISSION: true,
-    COOLING: true,
-    ELECTRICAL: true,
+    ENGINE: false,
+    BATTERY: false,
+    BRAKES: false,
+    TYRES: false,
+    SUSPENSION: false,
+    TRANSMISSION: false,
+    COOLING: false,
+    ELECTRICAL: false,
   });
 
   // 1. Engine
-  const [oilCondition, setOilCondition] = useState('Clean Golden');
-  const [oilLeakage, setOilLeakage] = useState('None');
-  const [engineNoise, setEngineNoise] = useState('Smooth / Normal');
-  const [obdCodes] = useState('0 Trouble Codes (DTCs)');
+  const [oilCondition, setOilCondition] = useState('');
+  const [oilLeakage, setOilLeakage] = useState('');
+  const [engineNoise, setEngineNoise] = useState('');
+  const obdCodes = '';
 
   // 2. Battery
-  const [batteryVoltage, setBatteryVoltage] = useState('12.6');
-  const [batteryLoadTest, setBatteryLoadTest] = useState('Passed');
-  const [terminalCondition, setTerminalCondition] = useState('Clean & Greased');
+  const [batteryVoltage, setBatteryVoltage] = useState('');
+  const [batteryLoadTest, setBatteryLoadTest] = useState('');
+  const [terminalCondition, setTerminalCondition] = useState('');
 
   // 3. Brakes
-  const [brakePadMm, setBrakePadMm] = useState('6.5');
-  const [discCondition, setDiscCondition] = useState('Smooth / Good');
-  const [brakeFluidCondition, setBrakeFluidCondition] = useState('Normal DOT4');
+  const [brakePadMm, setBrakePadMm] = useState('');
+  const [discCondition, setDiscCondition] = useState('');
+  const [brakeFluidCondition, setBrakeFluidCondition] = useState('');
 
   // 4. Tyres
-  const [treadDepthMm, setTreadDepthMm] = useState('4.2');
-  const [tyrePressurePsi, setTyrePressurePsi] = useState('33');
+  const [treadDepthMm, setTreadDepthMm] = useState('');
+  const [tyrePressurePsi, setTyrePressurePsi] = useState('');
   const [hasBulgeOrCrack, setHasBulgeOrCrack] = useState(false);
 
   // 5. Suspension
-  const [shockAbsorberLeak, setShockAbsorberLeak] = useState('None (Dry)');
-  const [suspensionNoise, setSuspensionNoise] = useState('Quiet');
-  const [bushingCondition, setBushingCondition] = useState('Intact / No Play');
+  const [shockAbsorberLeak, setShockAbsorberLeak] = useState('');
+  const [suspensionNoise, setSuspensionNoise] = useState('');
+  const [bushingCondition, setBushingCondition] = useState('');
 
   // 6. Transmission
-  const [gearShiftCondition, setGearShiftCondition] = useState('Smooth Engagement');
-  const [transFluidCondition, setTransFluidCondition] = useState('Normal Level / Clean');
-  const [transLeakage, setTransLeakage] = useState('None');
+  const [gearShiftCondition, setGearShiftCondition] = useState('');
+  const [transFluidCondition, setTransFluidCondition] = useState('');
+  const [transLeakage, setTransLeakage] = useState('');
 
   // 7. Cooling System
-  const [coolantLevel, setCoolantLevel] = useState('Full');
-  const [coolantLeakage, setCoolantLeakage] = useState('None');
-  const [radiatorCondition, setRadiatorCondition] = useState('Clean / No Debris');
-  const [fanOperation, setFanOperation] = useState('Operational at 92°C');
+  const [coolantLevel, setCoolantLevel] = useState('');
+  const [coolantLeakage, setCoolantLeakage] = useState('');
+  const [radiatorCondition, setRadiatorCondition] = useState('');
+  const [fanOperation, setFanOperation] = useState('');
 
   // 8. Electrical System
-  const [lightsCondition, setLightsCondition] = useState('All Functional');
-  const [chargingRateVolts, setChargingRateVolts] = useState('14.2');
-  const [wiringCondition, setWiringCondition] = useState('Intact, No Damage');
+  const [lightsCondition, setLightsCondition] = useState('');
+  const [chargingRateVolts, setChargingRateVolts] = useState('');
+  const [wiringCondition, setWiringCondition] = useState('');
 
   // General Vehicle Condition (reported symptoms, not tied to one component --
   // see claude/ml-health-engine-design.md section 16.8)
@@ -106,41 +108,36 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const [unusualNoiseReported, setUnusualNoiseReported] = useState(false);
 
   // Technician Remarks
-  const [remarks, setRemarks] = useState(
-    'Complete multi-point vehicle inspection verified according to manufacturer parameters.'
-  );
+  const [remarks, setRemarks] = useState('');
   const [submittedResult, setSubmittedResult] = useState(null);
 
   // Initialize Vehicle List
   useEffect(() => {
-    const list = dataStore.getVehicles();
-    setVehicles(list);
-
+    const list = vehicles;
     if (initialVehicleId) {
       const v = list.find((x) => x.id === initialVehicleId);
       if (v) {
         setSelectedVehicleId(v.id);
         setRegNumber(v.regNumber);
-        setOdometerKm(String(v.odometerKm || ''));
+        setOdometerKm(v.odometerKm == null ? '' : String(v.odometerKm));
       }
     } else if (list.length > 0 && !selectedVehicleId) {
       setSelectedVehicleId(list[0].id);
       setRegNumber(list[0].regNumber);
-      setOdometerKm(String(list[0].odometerKm || ''));
+      setOdometerKm(list[0].odometerKm == null ? '' : String(list[0].odometerKm));
     }
-  }, [initialVehicleId]);
+  }, [initialVehicleId, vehicles]);
 
   // Load Draft or Amended Record if provided
   useEffect(() => {
     const targetId = draftId || amendedFromId;
-    if (targetId) {
-      const rec = dataStore.getInspectionById(targetId);
+    if (targetId && !dataLoading) {
+      const rec = inspections.find((row) => row.id === targetId);
       if (rec) {
         setSelectedVehicleId(rec.vehicleId);
-        setRegNumber(rec.regNumber);
-        setOdometerKm(String(rec.odometerKm || ''));
-        setRemarks(rec.notes || '');
-        setDamageAssessment(rec.damageAssessment || null);
+        setRegNumber(vehicles.find((row) => row.id === rec.vehicleId)?.regNumber || '');
+        setOdometerKm(rec.odometerKm == null ? '' : String(rec.odometerKm));
+        setRemarks(rec.summary || '');
 
         if (rec.components) {
           const map = {};
@@ -165,7 +162,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
         }
       }
     }
-  }, [draftId, amendedFromId]);
+  }, [draftId, amendedFromId, inspections, vehicles, dataLoading]);
 
   const toggleInspected = (id) => {
     setInspectedMap((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -186,45 +183,25 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const buildComponentsPayload = () => {
     return COMPONENTS_LIST.map((comp) => {
       const isInspected = Boolean(inspectedMap[comp.id]);
-      let readings = null;
-      let score = null;
-
-      if (isInspected) {
-        if (comp.id === 'ENGINE') {
-          readings = { oilCondition, leakObserved: oilLeakage, noise: engineNoise, obdCodes };
-          score = oilCondition.includes('Clean') ? 92 : 72;
-        } else if (comp.id === 'BATTERY') {
-          const v = parseFloat(batteryVoltage) || 12.6;
-          readings = { voltage: v, loadTest: batteryLoadTest, terminalCondition };
-          score = v >= 12.4 ? 90 : v >= 12.0 ? 70 : 40;
-        } else if (comp.id === 'BRAKES') {
-          const pad = parseFloat(brakePadMm) || 6.0;
-          readings = { padThicknessMm: pad, discCondition, fluidMoisture: brakeFluidCondition };
-          score = pad < 2.0 ? 35 : pad < 3.5 ? 65 : 88;
-        } else if (comp.id === 'TYRES') {
-          const td = parseFloat(treadDepthMm) || 4.0;
-          readings = { treadDepthMm: td, pressurePsi: parseFloat(tyrePressurePsi) || 32, hasBulgeOrCrack };
-          score = hasBulgeOrCrack || td < 1.6 ? 30 : td < 3.0 ? 60 : 85;
-        } else if (comp.id === 'SUSPENSION') {
-          readings = { shockLeak: shockAbsorberLeak, noise: suspensionNoise, bushing: bushingCondition };
-          score = shockAbsorberLeak.includes('None') ? 88 : 65;
-        } else if (comp.id === 'TRANSMISSION') {
-          readings = { gearShift: gearShiftCondition, fluid: transFluidCondition, leak: transLeakage };
-          score = transFluidCondition.includes('Clean') ? 92 : 70;
-        } else if (comp.id === 'COOLING') {
-          readings = { coolantLevel, fanOperation, radiatorCondition, leak: coolantLeakage };
-          score = coolantLevel === 'Full' ? 90 : 65;
-        } else if (comp.id === 'ELECTRICAL') {
-          const charge = parseFloat(chargingRateVolts) || 14.1;
-          readings = { lights: lightsCondition, chargingVoltage: charge, wiring: wiringCondition };
-          score = charge >= 13.8 && charge <= 14.6 ? 92 : 75;
-        }
-      }
+      const sourceReadings = comp.id === 'ENGINE' ? { oilCondition, leakObserved: oilLeakage, noise: engineNoise, obdCodes }
+        : comp.id === 'BATTERY' ? { voltage: batteryVoltage, loadTest: batteryLoadTest, terminalCondition }
+        : comp.id === 'BRAKES' ? { padThicknessMm: brakePadMm, discCondition, fluidMoisture: brakeFluidCondition }
+        : comp.id === 'TYRES' ? { treadDepthMm, pressurePsi: tyrePressurePsi, hasBulgeOrCrack }
+        : comp.id === 'SUSPENSION' ? { shockLeak: shockAbsorberLeak, noise: suspensionNoise, bushing: bushingCondition }
+        : comp.id === 'TRANSMISSION' ? { gearShift: gearShiftCondition, fluid: transFluidCondition, leak: transLeakage }
+        : comp.id === 'COOLING' ? { coolantLevel, fanOperation, radiatorCondition, leak: coolantLeakage }
+        : { lights: lightsCondition, chargingVoltage: chargingRateVolts, wiring: wiringCondition };
+      const readings = isInspected ? Object.fromEntries(Object.entries(sourceReadings).filter(([, value]) => value !== '' && value != null)) : {};
 
       return {
         name: comp.name,
+        component: comp.name.toLowerCase().replace(/\s+/g, '_'),
         inspected: isInspected,
-        score,
+        score: null,
+        condition: 'unclear',
+        confidence: 'low',
+        issues: [],
+        recommendation: null,
         readings,
       };
     });
@@ -238,7 +215,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
   });
 
   // Save Draft
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!selectedVehicleId) {
       Alert.alert('Vehicle Required', 'Please select a vehicle before saving a draft.');
       return;
@@ -246,22 +223,21 @@ export default function InspectionWizardScreen({ route, navigation }) {
 
     try {
       const components = buildComponentsPayload();
-      dataStore.saveInspectionDraft(
-        {
-          id: draftId || undefined,
-          vehicleId: selectedVehicleId,
-          odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
-          notes: remarks,
-          components,
-          damageAssessment,
-        },
-        { id: user?.mechanicId || '1001', name: user?.name || 'Mechanic' }
-      );
+      const saved = await saveInspection({
+        inspectionId: draftId,
+        vehicleId: selectedVehicleId,
+        mechanicId: user?.id,
+        odometerKm: odometerKm ? parseInt(odometerKm, 10) : null,
+        summary: remarks,
+        items: components,
+        status: 'draft',
+        damageAssessment,
+      });
 
       Alert.alert('Draft Saved', `Inspection draft saved for ${regNumber} (Coverage: ${coveragePct}%). You can resume it anytime.`, [
         {
           text: 'Return to Vehicle Profile',
-          onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId }),
+          onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId, draftId: saved.id }),
         },
       ]);
     } catch (err) {
@@ -270,43 +246,32 @@ export default function InspectionWizardScreen({ route, navigation }) {
   };
 
   // Finalize Submission
-  const handleFinalizeSubmit = () => {
+  const handleFinalizeSubmit = async () => {
     if (!selectedVehicleId) {
       Alert.alert('Vehicle Required', 'Please select a vehicle.');
       return;
     }
 
-    if (amendedFromId && !amendReason.trim()) {
-      Alert.alert('Reason Required', 'Please provide a detailed reason for amending this inspection.');
+    if (amendedFromId) {
+      Alert.alert('Amendment unavailable', 'The current inspections schema has no amendment reason or version fields.');
       return;
     }
 
     try {
       const components = buildComponentsPayload();
-      const payload = {
-        id: draftId || undefined,
+      const result = await saveInspection({
+        inspectionId: draftId,
         vehicleId: selectedVehicleId,
-        odometerKm: odometerKm ? parseInt(odometerKm, 10) : undefined,
-        notes: remarks,
-        components,
+        mechanicId: user?.id,
+        odometerKm: odometerKm ? parseInt(odometerKm, 10) : null,
+        summary: remarks,
+        items: components,
+        status: 'approved',
         damageAssessment,
-        amendedFromId: amendedFromId || null,
-        amendReason: amendReason || null,
-      };
-
-      const result = amendedFromId
-        ? dataStore.amendInspection(
-            amendedFromId,
-            { reason: amendReason, updates: payload },
-            { id: user?.mechanicId || '1001', name: user?.name || 'Mechanic' }
-          )
-        : dataStore.finalizeInspection(payload, {
-            id: user?.mechanicId || '1001',
-            name: user?.name || 'Mechanic',
-          });
+      });
 
       setShowReviewModal(false);
-      setSubmittedResult(result);
+      setSubmittedResult({ ...result, id: result.id, regNumber, overallHealth: result.health_score, coverage: result.inspection_items?.length ? coveragePct : 0, status: result.status, date: result.approved_at });
     } catch (err) {
       Alert.alert('Error', err.message);
     }
@@ -1074,7 +1039,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
           onCancel={() => setShowDamageCapture(false)}
         />
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 

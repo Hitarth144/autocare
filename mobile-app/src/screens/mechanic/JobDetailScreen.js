@@ -5,10 +5,10 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
 } from 'react-native';
-import { dataStore } from '../../services/dataStore';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useMechanicData } from '../../hooks/useMechanicData';
 import { useTheme } from '../../context/ThemeContext';
 import JobStatusBadge from '../../components/JobStatusBadge';
 
@@ -17,15 +17,19 @@ export default function JobDetailScreen({ route, navigation }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const vehicleId = route?.params?.vehicleId;
-  const vehicle = dataStore.getVehicleById(vehicleId);
+  const { vehicles, inspections: pastInspections, services, loading, error, refresh } = useMechanicData(vehicleId);
+  const vehicle = vehicles.find((row) => row.id === vehicleId);
+  const latestInsp = pastInspections[0] || null;
+  const latestSrv = services[0] || null;
+  const jobStatus = latestInsp?.status === 'approved' ? 'COMPLETED' : latestInsp ? 'IN_PROGRESS' : 'WAITING';
 
   if (!vehicle) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
         <View style={styles.emptyCenter}>
-          <Text style={styles.errorText}>Vehicle Not Found</Text>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.errorText}>{loading ? 'Loading vehicle…' : error || 'Vehicle Not Found'}</Text>
+          <TouchableOpacity style={styles.backBtn} onPress={error ? refresh : () => navigation.goBack()}>
             <Text style={styles.backBtnText}>Return to Today's Jobs</Text>
           </TouchableOpacity>
         </View>
@@ -33,22 +37,11 @@ export default function JobDetailScreen({ route, navigation }) {
     );
   }
 
-  // Fetch previous inspections and services
-  const pastInspections = dataStore.getInspections({ vehicleId: vehicle.id });
-  const latestInsp = pastInspections.find((i) => i.status !== 'VOIDED');
-  const pastServices = dataStore.getServices({ vehicleId: vehicle.id });
-  const latestSrv = pastServices.find((s) => s.status !== 'VOIDED');
-
-  const isCompleted = (vehicle.jobStatus || '').toUpperCase() === 'COMPLETED';
-  const isInProgress =
-    (vehicle.jobStatus || '').toUpperCase() === 'IN_PROGRESS' ||
-    (vehicle.jobStatus || '').toUpperCase() === 'IN PROGRESS';
+  const isCompleted = jobStatus === 'COMPLETED';
+  const isInProgress = jobStatus === 'IN_PROGRESS';
 
   const handleStartWorkflow = () => {
-    if (!isInProgress && !isCompleted) {
-      dataStore.updateJobStatus(vehicle.id, 'IN_PROGRESS');
-    }
-    navigation.navigate('JobWorkflow', { vehicleId: vehicle.id });
+    navigation.navigate('JobWorkflow', { vehicleId: vehicle.id, draftId: latestInsp?.status === 'draft' ? latestInsp.id : undefined });
   };
 
   return (
@@ -71,56 +64,52 @@ export default function JobDetailScreen({ route, navigation }) {
             <View style={styles.regBadge}>
               <Text style={styles.regText}>{vehicle.regNumber}</Text>
             </View>
-            <JobStatusBadge status={vehicle.jobStatus} priority={vehicle.priority} />
+            <JobStatusBadge status={jobStatus} />
           </View>
 
           <Text style={styles.vehicleTitle}>
             {vehicle.manufacturer} {vehicle.model}
           </Text>
           <Text style={styles.vehicleSub}>
-            {vehicle.variant ? `${vehicle.variant} · ` : ''}{vehicle.fuelType || 'Petrol'}{vehicle.year ? ` · ${vehicle.year}` : ''}
+            {vehicle.year ? `${vehicle.year}` : ''}
           </Text>
 
           <View style={styles.specsRow}>
             <View style={styles.specItem}>
               <Text style={styles.specLabel}>ODOMETER</Text>
-              <Text style={styles.specValue}>{vehicle.odometerKm ? `${vehicle.odometerKm.toLocaleString()} km` : 'N/A'}</Text>
+              <Text style={styles.specValue}>{vehicle.odometerKm != null ? `${vehicle.odometerKm.toLocaleString()} km` : '—'}</Text>
             </View>
             <View style={styles.specItem}>
               <Text style={styles.specLabel}>FUEL TYPE</Text>
-              <Text style={styles.specValue}>{vehicle.fuelType || 'Petrol'}</Text>
+              <Text style={styles.specValue}>—</Text>
             </View>
             <View style={styles.specItem}>
               <Text style={styles.specLabel}>MODEL YEAR</Text>
-              <Text style={styles.specValue}>{vehicle.year || '2022'}</Text>
+              <Text style={styles.specValue}>{vehicle.year || '—'}</Text>
             </View>
           </View>
         </View>
 
         {/* Customer Information Card */}
         <View style={styles.card}>
-          <Text style={styles.sectionLabel}>CUSTOMER / OWNER</Text>
+          <Text style={styles.sectionLabel}>CUSTOMER ACCOUNT</Text>
           <View style={styles.customerRow}>
             <View>
-              <Text style={styles.customerName}>{vehicle.ownerName || 'Valued Customer'}</Text>
-              <Text style={styles.customerPhone}>📱 {vehicle.ownerPhone || 'No contact phone'}</Text>
-              {vehicle.ownerAddress ? (
-                <Text style={styles.customerAddress}>📍 {vehicle.ownerAddress}</Text>
-              ) : null}
+              <Text style={styles.customerName}>Owner profile linked</Text>
             </View>
           </View>
         </View>
 
         {/* Assigned Work / Customer Complaint Card */}
         <View style={[styles.card, styles.workCard]}>
-          <Text style={styles.workBoxLabel}>ASSIGNED WORK / CUSTOMER COMPLAINT</Text>
+          <Text style={styles.workBoxLabel}>LATEST INSPECTION SUMMARY</Text>
           <Text style={styles.workDescription}>
-            "{vehicle.workDescription || 'Multi-point inspection and diagnostic health check.'}"
+            "{latestInsp?.summary || 'No inspection summary has been saved.'}"
           </Text>
           <View style={styles.assignmentMeta}>
-            <Text style={styles.metaSmall}>Assigned: {vehicle.assignedDate || 'Today'}</Text>
+            <Text style={styles.metaSmall}>Created: {latestInsp?.date ? new Date(latestInsp.date).toLocaleDateString() : 'No inspection yet'}</Text>
             <Text style={styles.metaSmall}>
-              Priority: <Text style={styles.priorityHighlight}>{vehicle.priority || 'NORMAL'}</Text>
+              Record: <Text style={styles.priorityHighlight}>{latestInsp?.status || 'No inspection'}</Text>
             </Text>
           </View>
         </View>

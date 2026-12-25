@@ -2,14 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
-import { dataStore } from '../../services/dataStore';
+import { getMechanicDashboardData } from '../../services/supabaseData';
 import { theme } from '../../theme';
 import { AlertCard, AppIcon, Badge, Button, Card, EmptyState, Header, ScreenScroll, StatCard } from '../../components/ui';
 
 export default function MechanicDashboard({ navigation }) {
   const { user, logout } = useAuth();
-  const mechanicCode = user?.mechanicId || user?.code || '1001';
-  const [, setRefreshKey] = useState(0);
+  const mechanicCode = user?.mechanicId || user?.code || user?.id?.slice(0, 8) || 'Technician';
+  const [stats, setStats] = useState(null);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState('');
+  const [dashboardReload, setDashboardReload] = useState(0);
   const [showProfile, setShowProfile] = useState(false);
   const [damageImageUri, setDamageImageUri] = useState(null);
   const [damageImageBase64, setDamageImageBase64] = useState(null);
@@ -112,11 +115,19 @@ export default function MechanicDashboard({ navigation }) {
   );
 
   useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((key) => key + 1));
-    return unsub;
-  }, []);
+    let active = true;
+    setDashboardLoading(true);
+    setDashboardError('');
+    getMechanicDashboardData().then((data) => {
+      if (active) setStats(data);
+    }).catch((error) => {
+      if (active) setDashboardError(error.message || 'Could not load workshop data.');
+    }).finally(() => {
+      if (active) setDashboardLoading(false);
+    });
+    return () => { active = false; };
+  }, [dashboardReload]);
 
-  const stats = dataStore.getDashboardStats();
   const confirmLogout = () => Alert.alert('Sign out?', 'You can sign back in to continue workshop work.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Sign Out', style: 'destructive', onPress: logout },
@@ -150,6 +161,9 @@ export default function MechanicDashboard({ navigation }) {
             </Pressable>
           )}
         />
+        {dashboardLoading ? <Card style={styles.listCard}><Text style={styles.listDetail}>Loading workshop records…</Text></Card> : null}
+        {dashboardError ? <Card style={styles.errorCard}><Text style={styles.errorText}>{dashboardError}</Text><Button title="Retry" variant="secondary" onPress={() => setDashboardReload((value) => value + 1)} /></Card> : null}
+        {!dashboardLoading && !dashboardError && stats && <>
 
         <View style={styles.statsRow}>
           <StatCard label="Completed" detail="Today" value={stats.todayCompleted} icon="check-circle-outline" tone="success" />
@@ -298,7 +312,7 @@ export default function MechanicDashboard({ navigation }) {
           {stats.recentVehicles.length === 0 ? (
             <EmptyState icon="car-search-outline" title="No recent vehicles" description="Vehicles you work on will appear here." action="Open registry" onAction={() => navigation.navigate('VehicleSearch')} />
           ) : stats.recentVehicles.map((car) => {
-            const latest = dataStore.getInspections({ vehicleId: car.id })[0];
+            const latest = car.latestInspection;
             const tone = latest?.overallHealth == null ? 'neutral' : latest.overallHealth >= 80 ? 'success' : latest.overallHealth >= 50 ? 'warning' : 'danger';
             return (
               <Card key={car.id} onPress={() => navigation.navigate('VehicleProfile', { vehicleId: car.id })} style={styles.listCard}>
@@ -330,6 +344,7 @@ export default function MechanicDashboard({ navigation }) {
             ))}
           </Card>
         </View>
+        </>}
       </ScreenScroll>
       <Modal visible={showProfile} transparent animationType="slide" onRequestClose={() => setShowProfile(false)}>
         <View style={styles.modalOverlay}>

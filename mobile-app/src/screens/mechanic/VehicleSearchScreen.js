@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,59 +9,46 @@ import {
   Platform,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
 import { AppIcon, Button, Header } from '../../components/ui';
 
 export default function VehicleSearchScreen({ navigation }) {
   const [search, setSearch] = useState('');
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = dataStore.getVehicles({ query: search, includeArchived });
+  const { vehicles: allVehicles, inspections, loading, error, refresh } = useMechanicData();
+  const vehicles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allVehicles.filter((vehicle) => !q || `${vehicle.regNumber} ${vehicle.make} ${vehicle.model}`.toLowerCase().includes(q)).map((vehicle) => ({
+      ...vehicle,
+      latestInspection: inspections.find((row) => row.vehicleId === vehicle.id) || null,
+    }));
+  }, [allVehicles, inspections, search]);
 
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        <Header eyebrow="WORKSHOP" title="Vehicle registry" subtitle="Search by registration, model, owner, or mobile." right={<Button title="Register" icon="plus" onPress={() => navigation.navigate('RegisterVehicle')} />} />
+        <Header eyebrow="WORKSHOP" title="Vehicle registry" subtitle="Search registered vehicles by registration, make, or model." right={<Button title="Register" icon="plus" onPress={() => navigation.navigate('RegisterVehicle')} />} />
 
         {/* Search Input */}
         <TextInput
           style={styles.searchBar}
-          placeholder="e.g. GJ-01-AB, Creta, Rajesh, or 987654..."
+          placeholder="e.g. GJ-01-AB, Hyundai, or Creta"
           placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
           autoCapitalize="characters"
         />
 
-        {/* Filter Toggle */}
+        {/* Registry Count */}
         <View style={styles.filterRow}>
           <Text style={styles.countText}>
-            Found {vehicles.length} {vehicles.length === 1 ? 'vehicle' : 'vehicles'}
+            {loading ? 'Loading vehicle registry…' : `Found ${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`}
           </Text>
-          <TouchableOpacity
-            style={[styles.archiveToggle, includeArchived && styles.archiveToggleActive]}
-            onPress={() => setIncludeArchived((v) => !v)}
-          >
-            <Text
-              style={[
-                styles.archiveToggleText,
-                includeArchived && styles.archiveToggleTextActive,
-              ]}
-            >
-              {includeArchived ? 'Archived shown' : 'Show Archived'}
-            </Text>
-          </TouchableOpacity>
+          {error ? <TouchableOpacity onPress={refresh}><Text style={styles.archiveToggleText}>Retry</Text></TouchableOpacity> : null}
         </View>
 
         {/* Vehicle List */}
         <ScrollView contentContainerStyle={styles.list}>
-          {vehicles.length === 0 ? (
+          {error ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Could not load registry</Text><Text style={styles.emptySub}>{error}</Text></View> : vehicles.length === 0 && !loading ? (
             <View style={styles.emptyCard}>
               <AppIcon name="car-search-outline" size={26} color={colors.primary} />
               <Text style={styles.emptyTitle}>No matching vehicles</Text>
@@ -77,8 +64,7 @@ export default function VehicleSearchScreen({ navigation }) {
             </View>
           ) : (
             vehicles.map((car) => {
-              const inspections = dataStore.getInspections({ vehicleId: car.id });
-              const latestInsp = inspections.find((i) => i.status !== 'VOIDED');
+              const latestInsp = car.latestInspection;
               const hasCriticalAlert = latestInsp?.alerts && latestInsp.alerts.length > 0;
 
               return (

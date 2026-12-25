@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,8 @@ import {
   StatusBar,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
 import { theme } from '../../theme';
 import { AlertCard, AppIcon, Button, EmptyState, Header, IconButton } from '../../components/ui';
 
@@ -31,8 +31,8 @@ const COMPONENT_ICONS = {
 };
 
 export default function OwnerDashboard({ navigation }) {
-  const { user, selectedVehicleId, switchVehicle, updateProfile, logout } = useAuth();
-  const [, setRefreshKey] = useState(0);
+  const { user, updateProfile, logout } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, snapshot: dashboard, vehicle: car, loading, error, refresh } = useOwnerData();
 
   // Modals
   const [selectedComponent, setSelectedComponent] = useState(null);
@@ -55,11 +55,6 @@ export default function OwnerDashboard({ navigation }) {
   );
 
   useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  useEffect(() => {
     if (user) {
       setProfileForm({
         name: user.name || '',
@@ -72,25 +67,15 @@ export default function OwnerDashboard({ navigation }) {
     }
   }, [user]);
 
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const dashboard = currentVehicleId ? dataStore.getOwnerVehicleDashboard(currentVehicleId) : null;
-  const car = dashboard?.vehicle || null;
-
   const handleSaveProfile = async () => {
     try {
       if (!profileForm.name.trim()) {
         Alert.alert('Required', 'Please enter your name.');
         return;
       }
-      await updateProfile({
-        name: profileForm.name.trim(),
-        email: profileForm.email.trim(),
-        address: profileForm.address.trim(),
-        notificationPreferences: notificationPrefs,
-      });
+      await updateProfile({ name: profileForm.name.trim() });
       setShowProfileModal(false);
-      Alert.alert('Saved', 'Your profile details and preferences have been updated.');
+      Alert.alert('Saved', 'Your profile name has been updated.');
     } catch (e) {
       Alert.alert('Error', e.message);
     }
@@ -126,6 +111,8 @@ export default function OwnerDashboard({ navigation }) {
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={styles.emptySub}>Loading vehicle data…</Text> : null}
+        {error ? <View><Text style={styles.emptySub}>Could not load vehicle data: {error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptySub}>Retry</Text></TouchableOpacity></View> : null}
         {/* Top Header */}
         <Header
           eyebrow="MY GARAGE"

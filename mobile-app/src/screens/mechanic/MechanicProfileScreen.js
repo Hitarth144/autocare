@@ -5,25 +5,22 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeSegmentedCard } from '../../components/ThemeToggle';
-import { dataStore } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
 
 export default function MechanicProfileScreen() {
   const { user, logout } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const mechanicId = user?.mechanicId || user?.code || '1001';
-
-  const assignedJobs = dataStore.getMechanicJobs(mechanicId, { filter: 'ALL' });
-  const completedJobs = assignedJobs.filter((j) => (j.jobStatus || '').toUpperCase() === 'COMPLETED').length;
-  const inProgressJobs = assignedJobs.filter(
-    (j) => (j.jobStatus || '').toUpperCase() === 'IN_PROGRESS' || (j.jobStatus || '').toUpperCase() === 'IN PROGRESS'
-  ).length;
+  const mechanicId = user?.id?.slice(0, 8) || '';
+  const { inspections, loading, error } = useMechanicData();
+  const completedJobs = inspections.filter((row) => row.status === 'approved').length;
+  const inProgressJobs = inspections.filter((row) => row.status === 'draft').length;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -40,10 +37,10 @@ export default function MechanicProfileScreen() {
             <Text style={styles.avatarText}>🔧</Text>
           </View>
           <Text style={styles.name}>{user?.name || 'Technician'}</Text>
-          <Text style={styles.specialization}>{user?.specialization || 'Certified Multi-Point Diagnostic Inspector'}</Text>
+          <Text style={styles.specialization}>{user?.email || 'Mechanic account'}</Text>
 
           <View style={styles.idPill}>
-            <Text style={styles.idLabel}>TECHNICIAN CODE</Text>
+            <Text style={styles.idLabel}>ACCOUNT ID</Text>
             <Text style={styles.idValue}>#{mechanicId}</Text>
           </View>
         </View>
@@ -53,20 +50,22 @@ export default function MechanicProfileScreen() {
 
         {/* Workload Statistics */}
         <View style={styles.card}>
-          <Text style={styles.cardSection}>ASSIGNMENT STATS</Text>
+          <Text style={styles.cardSection}>INSPECTION RECORDS</Text>
+          {loading ? <Text style={styles.statLabel}>Loading inspection records…</Text> : null}
+          {error ? <Text style={styles.statLabel}>{error}</Text> : null}
           <View style={styles.statsGrid}>
             <View style={styles.statCol}>
-              <Text style={styles.statNum}>{assignedJobs.length}</Text>
-              <Text style={styles.statLabel}>Total Assigned</Text>
+              <Text style={styles.statNum}>{loading || error ? '—' : inspections.length}</Text>
+              <Text style={styles.statLabel}>Total Inspections</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>
-              <Text style={[styles.statNum, { color: colors.warningText }]}>{inProgressJobs}</Text>
+              <Text style={[styles.statNum, { color: colors.warningText }]}>{loading || error ? '—' : inProgressJobs}</Text>
               <Text style={styles.statLabel}>In Progress</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>
-              <Text style={[styles.statNum, { color: colors.successText }]}>{completedJobs}</Text>
+              <Text style={[styles.statNum, { color: colors.successText }]}>{loading || error ? '—' : completedJobs}</Text>
               <Text style={styles.statLabel}>Completed</Text>
             </View>
           </View>

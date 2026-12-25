@@ -1,46 +1,40 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeQuickPill } from '../../components/ThemeToggle';
-import { dataStore } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
 import JobCard from '../../components/JobCard';
 
 export default function TodaysJobsScreen({ navigation }) {
   const { user } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const mechanicId = user?.mechanicId || user?.code || '1001';
-  const [, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const assignedJobs = dataStore.getMechanicJobs(mechanicId, { filter: 'TODAY' });
+  const mechanicId = user?.id?.slice(0, 8) || '';
+  const { vehicles, inspections, loading, error, refresh } = useMechanicData();
+  const vehicleById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
+  const today = new Date().toDateString();
+  const assignedJobs = inspections.filter((row) => new Date(row.approved_at || row.created_at).toDateString() === today).map((row) => {
+    const vehicle = vehicleById.get(row.vehicleId);
+    return { id: row.vehicleId, inspectionId: row.id, regNumber: vehicle?.regNumber || 'Vehicle', manufacturer: vehicle?.manufacturer, model: vehicle?.model, year: vehicle?.year, odometerKm: row.odometerKm, jobStatus: row.status === 'approved' ? 'COMPLETED' : 'IN_PROGRESS', assignedDate: new Date(row.created_at).toLocaleDateString(), workDescription: row.summary || 'Inspection record', priority: 'NORMAL' };
+  });
 
   // Compute live summary statistics
   const totalAssigned = assignedJobs.length;
-  const waitingCount = assignedJobs.filter((j) => (j.jobStatus || 'WAITING').toUpperCase() === 'WAITING').length;
+  const waitingCount = assignedJobs.filter((j) => j.jobStatus === 'IN_PROGRESS').length;
   const inProgressCount = assignedJobs.filter(
     (j) => (j.jobStatus || '').toUpperCase() === 'IN_PROGRESS' || (j.jobStatus || '').toUpperCase() === 'IN PROGRESS'
   ).length;
   const completedCount = assignedJobs.filter((j) => (j.jobStatus || '').toUpperCase() === 'COMPLETED').length;
 
-  const handleStartOrContinue = (job) => {
-    if ((job.jobStatus || 'WAITING').toUpperCase() === 'WAITING') {
-      dataStore.updateJobStatus(job.id, 'IN_PROGRESS');
-    }
-    navigation.navigate('JobWorkflow', { vehicleId: job.id });
-  };
+  const handleStartOrContinue = (job) => navigation.navigate('JobWorkflow', { vehicleId: job.id, draftId: job.inspectionId });
 
   const handleViewDetails = (job) => {
     navigation.navigate('JobDetail', { vehicleId: job.id });
@@ -49,12 +43,14 @@ export default function TodaysJobsScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
+      {loading ? <Text style={styles.subtitle}>Loading inspections…</Text> : null}
+      {error ? <View><Text style={styles.subtitle}>{error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.title}>Retry</Text></TouchableOpacity></View> : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Header Title, Theme Quick Pill & Tech Badge */}
         <View style={styles.header}>
           <View style={{ flex: 1, paddingRight: 8 }}>
             <Text style={styles.title}>Today's Jobs</Text>
-            <Text style={styles.subtitle}>Vehicles assigned to you today</Text>
+            <Text style={styles.subtitle}>Inspection records from today</Text>
           </View>
           <View style={styles.headerRight}>
             <ThemeQuickPill compact />
@@ -74,7 +70,7 @@ export default function TodaysJobsScreen({ navigation }) {
           <View style={styles.summaryDivider} />
           <View style={styles.summaryCol}>
             <Text style={[styles.summaryNum, { color: colors.primaryLight }]}>{waitingCount}</Text>
-            <Text style={styles.summaryLabel}>Waiting</Text>
+            <Text style={styles.summaryLabel}>Drafts</Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryCol}>

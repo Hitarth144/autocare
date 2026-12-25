@@ -1,28 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Image,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { pickVehiclePhotos } from '../../services/photoPicker';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
+import { getVehicleById } from '../../services/supabaseData';
 import { classifyDamagePhoto } from '../../services/damagePredictionClient';
 
 const ANGLE_SUGGESTIONS = ['Front', 'Rear', 'Left Side', 'Right Side', 'Roof / Other'];
 
 export default function VehiclePhotoCaptureScreen({ navigation, route }) {
   const vehicleId = route?.params?.vehicleId;
-  const vehicle = vehicleId ? dataStore.getVehicleById(vehicleId) : null;
+  const [vehicle, setVehicle] = useState(null);
+  const [loadingVehicle, setLoadingVehicle] = useState(true);
+  const [vehicleError, setVehicleError] = useState('');
 
   // Each item: { uri, angle, status: 'pending' | 'classifying' | 'done', label, confidence }
   const [photos, setPhotos] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!vehicleId) {
+      setVehicleError('A vehicle is required before capturing inspection photos.');
+      setLoadingVehicle(false);
+      return () => { active = false; };
+    }
+    getVehicleById(vehicleId).then((row) => {
+      if (active) setVehicle(row);
+    }).catch((error) => {
+      if (active) setVehicleError(error.message || 'Could not load vehicle.');
+    }).finally(() => { if (active) setLoadingVehicle(false); });
+    return () => { active = false; };
+  }, [vehicleId]);
 
   const addPhoto = async (fromCamera) => {
     const assets = await pickVehiclePhotos(fromCamera);
@@ -81,6 +98,8 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loadingVehicle ? <Text style={styles.subtitle}>Loading vehicle…</Text> : null}
+        {vehicleError ? <Text style={styles.subtitle}>{vehicleError}</Text> : null}
         <Text style={styles.subtitle}>
           {vehicle ? `${vehicle.regNumber} — ${vehicle.manufacturer} ${vehicle.model}` : 'New vehicle'}
           {'\n'}Take a few photos from different angles (front, sides, rear). Each one is checked

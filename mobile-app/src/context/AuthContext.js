@@ -1,144 +1,185 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { demoMechanics } from '../services/mockMobileData';
-import { dataStore } from '../services/dataStore';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null); // { role: 'OWNER' | 'MECHANIC', ... }
+function mapProfile(profile) {
+  if (profile?.is_active === false) return null;
+  if (!profile || !['customer', 'mechanic'].includes(profile.role)) return null;
+  return {
+    id: profile.id,
+    name: profile.full_name || profile.email || 'Account',
+    email: profile.email || '',
+    role: profile.role === 'mechanic' ? 'MECHANIC' : 'OWNER',
+    profileRole: profile.role,
+  };
+}
+
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
-  const [needsPasswordChange, setNeedsPasswordChange] = useState(false);
+  const signOutPending = useRef(false);
+  const profileRequest = useRef(0);
 
-  // Background sync with backend on initial load
-  useEffect(() => {
-    dataStore.syncWithBackend().catch(() => {});
-  }, []);
-
-  // Re-sync vehicle list when dataStore changes
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => {
-      if (user?.role === 'OWNER' && user?.phone) {
-        const freshVehicles = dataStore.getOwnerVehicles(user.phone);
-        setUser((prev) => (prev ? { ...prev, vehicles: freshVehicles } : prev));
-        if (freshVehicles.length > 0 && (!selectedVehicleId || !freshVehicles.find((v) => v.id === selectedVehicleId))) {
-          setSelectedVehicleId(freshVehicles[0].id);
-        }
-      }
-    });
-    return unsub;
-  }, [user?.role, user?.phone, selectedVehicleId]);
-
-  const login = (identifier, password) => {
-    const cleanId = String(identifier).trim();
-
-    // 4-Digit Numeric Code = MECHANIC
-    if (/^\d{4}$/.test(cleanId) || cleanId.toUpperCase().startsWith('MECH')) {
-      const codeOnly = cleanId.replace(/[^0-9]/g, '') || cleanId;
-      const mech = demoMechanics.find((m) => m.code === codeOnly) || {
-        id: `mech-${codeOnly}`,
-        code: codeOnly,
-        name: `Authorized Technician #${codeOnly}`,
-        specialization: 'Certified Multi-Point Inspector',
-        inspectionsToday: 1,
-      };
-
-      const loggedMech = {
-        role: 'MECHANIC',
-        ...mech,
-      };
-      setUser(loggedMech);
-      setSelectedVehicleId(null);
-      setNeedsPasswordChange(false);
-      return { success: true, role: 'MECHANIC' };
-    }
-
-    // Otherwise treated as Vehicle Owner (Phone Number)
-    let profile = dataStore.getOwnerProfile(cleanId);
-    let ownerVehicles = dataStore.getOwnerVehicles(cleanId);
-
-    // If profile not found, check if demo owner or create a default guest profile
-    if (!profile) {
-      profile = dataStore.updateOwnerProfile(cleanId, {
-        name: 'Valued Customer',
-        phone: cleanId,
-      });
-      ownerVehicles = dataStore.getOwnerVehicles(cleanId);
-    }
-
-    const isTempPass = cleanId === '9811223344';
-    if (isTempPass) {
-      setNeedsPasswordChange(true);
-    } else {
-      setNeedsPasswordChange(false);
-    }
-
-    const loggedOwner = {
-      role: 'OWNER',
-      id: profile.id,
-      name: profile.name,
-      phone: profile.phone,
-      email: profile.email,
-      address: profile.address,
-      notificationPreferences: profile.notificationPreferences,
-      vehicles: ownerVehicles,
-    };
-
-    setUser(loggedOwner);
-    if (ownerVehicles.length > 0) {
-      setSelectedVehicleId(ownerVehicles[0].id);
-    } else {
-      setSelectedVehicleId(null);
-    }
-
-    return { success: true, role: 'OWNER', needsPasswordChange: isTempPass };
-  };
-
-  const switchVehicle = (vehicleId) => {
-    setSelectedVehicleId(vehicleId);
-  };
-
-  const updateProfile = (updates) => {
-    if (user?.role === 'OWNER') {
-      const updated = dataStore.updateOwnerProfile(user.phone, updates);
-      setUser((prev) => ({
-        ...prev,
-        name: updated.name,
-        email: updated.email,
-        address: updated.address,
-        notificationPreferences: updated.notificationPreferences,
-      }));
-      return updated;
-    }
-  };
-
-  const completePasswordChange = () => {
-    setNeedsPasswordChange(false);
-  };
-
-  const logout = () => {
+  const logout = useCallback(async () => {
+    if (signOutPending.current) return;
+    signOutPending.current = true;
+    setAuthError('');
     setUser(null);
     setSelectedVehicleId(null);
-    setNeedsPasswordChange(false);
-  };
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    } finally {
+      setSession(null);
+      signOutPending.current = false;
+    }
+  }, []);
+
+  const readProfile = useCallback(async (authSession) => {
+    const requestId = ++profileRequest.current;
+    if (!authSession?.user?.id) {
+      setUser(null);
+      setAuthLoading(false);
+      return null;
+    }
+    setAuthLoading(true);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id,full_name,email,role,is_active')
+      .eq('id', authSession.user.id)
+      .maybeSingle();
+    if (requestId !== profileRequest.current) return null;
+    if (error) {
+      const details = [error.message, error.code ? `code: ${error.code}` : null]
+        .filter(Boolean)
+        .join(' | ');
+      setAuthError(details || 'Could not load your account profile.');
+      setAuthLoading(false);
+      return null;
+    }
+    const nextUser = mapProfile(data);
+    if (!nextUser) {
+      if (data?.is_active === false) {
+        setAuthError('This account is disabled. Contact an administrator.');
+      } else if (data?.role === 'admin' || data?.role === 'super_admin') {
+        setAuthError(`${data.role} accounts cannot sign in to the mobile app.`);
+      } else if (!data) {
+        setAuthError('Your account profile was not found. Existing customer and mechanic profiles must be present in public.profiles.');
+      } else {
+        setAuthError(`Unsupported account role: ${data.role}.`);
+      }
+      setUser(null);
+      setAuthLoading(false);
+      return null;
+    }
+    setAuthError('');
+    setUser(nextUser);
+    setAuthLoading(false);
+    return nextUser;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession);
+      if (!nextSession) {
+        profileRequest.current += 1;
+        setUser(null);
+        setSelectedVehicleId(null);
+        setAuthLoading(false);
+      }
+    });
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setAuthError(error.message || 'Could not restore your session.');
+      setSession(data?.session || null);
+      if (!data?.session) setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session?.user?.id) readProfile(session).catch((error) => {
+      setAuthError(error.message || 'Could not load your account profile.');
+      setAuthLoading(false);
+    });
+  }, [session, readProfile]);
+
+  const login = useCallback(async (email, password) => {
+    setAuthError('');
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: String(email).trim().toLowerCase(),
+      password,
+    });
+    if (error) {
+      const details = [error.message, error.code ? `code: ${error.code}` : null, error.status ? `status: ${error.status}` : null]
+        .filter(Boolean)
+        .join(' | ');
+      console.error('[MobileAuth] signInWithPassword failed:', details);
+      setAuthError(details || 'Invalid login credentials.');
+      return { success: false, error: details };
+    }
+    if (!data?.session) {
+      const message = 'Supabase authentication succeeded but no session was returned.';
+      setAuthError(message);
+      return { success: false, error: message };
+    }
+    setSession(data.session);
+    const profile = await readProfile(data.session);
+    if (!profile) {
+      await supabase.auth.signOut({ scope: 'local' });
+      setSession(null);
+      setUser(null);
+      return { success: false, error: 'Could not load an allowed customer or mechanic profile.' };
+    }
+    return { success: true, role: profile.role };
+  }, [readProfile]);
+
+  const updateProfile = useCallback(async ({ name }) => {
+    if (!user?.id) throw new Error('Sign in before updating your profile.');
+    const fullName = String(name || '').trim();
+    if (!fullName) throw new Error('Please enter your full name.');
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ full_name: fullName })
+      .eq('id', user.id)
+      .select('id,full_name,email,role')
+      .single();
+    if (error) throw error;
+    const nextUser = mapProfile(data);
+    setUser(nextUser);
+    return nextUser;
+  }, [user?.id]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role: user?.role,
-        needsPasswordChange,
-        selectedVehicleId,
-        setSelectedVehicleId,
-        switchVehicle,
-        updateProfile,
-        login,
-        logout,
-        completePasswordChange,
-      }}
-    >
+    <AuthContext.Provider value={{
+      user,
+      role: user?.role,
+      profileRole: user?.profileRole,
+      authLoading,
+      authError,
+      selectedVehicleId,
+      setSelectedVehicleId,
+      switchVehicle: setSelectedVehicleId,
+      updateProfile,
+      login,
+      logout,
+      needsPasswordChange: false,
+      completePasswordChange: () => {},
+    }}>
       {children}
     </AuthContext.Provider>
   );
-};
+}
 
 export const useAuth = () => useContext(AuthContext);

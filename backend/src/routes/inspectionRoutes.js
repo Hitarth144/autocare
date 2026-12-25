@@ -2,8 +2,8 @@ import { Router } from 'express';
 import {
   getInspections,
   getInspectionById,
-  updateDraftInspection as saveDraft,
-  createInspection as submitInspection,
+  saveDraft,
+  submitInspection,
   amendInspection,
   voidInspection,
 } from '../controllers/supabaseController.js';

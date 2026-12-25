@@ -5,7 +5,6 @@ const AuthContext = createContext(null);
 
 const getAuthErrorMessage = (error) => {
   const message = error?.message || '';
-  if (message.toLowerCase().includes('invalid login credentials')) return 'Invalid email or password. Please check your credentials.';
   if (message.toLowerCase().includes('email not confirmed')) return 'Your email is not verified. Please confirm your email first.';
   if (message.toLowerCase().includes('user not found')) return 'No account found with this email address.';
   if (message.toLowerCase().includes('too many requests')) return 'Too many login attempts. Please try again later.';
@@ -17,12 +16,13 @@ async function loadProfile(session) {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('id, full_name, email, role')
+    .select('id, full_name, email, role, is_active')
     .eq('id', session.user.id)
     .maybeSingle();
 
   if (error) return { user: null, error: new Error(`Database error while loading profile: ${error.message}`) };
   if (!profile) return { user: null, error: new Error('Profile not found. Please contact the administrator.') };
+  if (profile.is_active === false) return { user: null, error: new Error('This account is disabled.') };
 
   return {
     user: {
@@ -98,7 +98,7 @@ export const AuthProvider = ({ children }) => {
       return;
     }
 
-    if (result.user.role !== 'admin' && exists) {
+    if (!['admin', 'super_admin'].includes(result.user.role) && exists) {
       setUser(null);
       setAuthError('Access denied. This account is not authorized to use the admin portal.');
       setLoading(false);
@@ -176,7 +176,7 @@ export const AuthProvider = ({ children }) => {
 
       const result = await loadProfile(data.session);
       if (result.error) throw result.error;
-      if (result.user.role !== 'admin' && exists) {
+      if (!['admin', 'super_admin'].includes(result.user.role) && exists) {
         isSigningOutRef.current = true;
         await supabase.auth.signOut({ scope: 'local' });
         setUser(null);
@@ -218,7 +218,7 @@ export const AuthProvider = ({ children }) => {
 
       const result = await loadProfile(sessionData.session);
       if (result.error) throw result.error;
-      if (result.user.role !== 'admin') {
+      if (!['admin', 'super_admin'].includes(result.user.role)) {
         isSigningOutRef.current = true;
         await supabase.auth.signOut({ scope: 'local' });
         setUser(null);
@@ -269,6 +269,7 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider value={{
       user, loading, authError, adminExists, adminCheckLoading, adminCheckError,
+      isSuperAdmin: user?.role === 'super_admin',
       refreshAdminExists, retryAdminCheck, login, logout, signUpFirstAdmin, completeAdminSetup,
     }}>
       {children}

@@ -28,19 +28,77 @@ export async function uploadInspectionPhoto({ uri, vehicleId, inspectionId, file
 }
 
 /**
+ * Sends a photo to the Express backend `POST /api/predict/damage` (local ONNX model)
+ * using the authenticated user's Supabase access token and EXPO_PUBLIC_API_URL.
+ */
+export async function predictDamageWithToken({ uri }) {
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim()?.replace(/\/$/, '');
+  if (!apiUrl) {
+    throw new Error('EXPO_PUBLIC_API_URL is not configured in mobile-app/.env.');
+  }
+
+  const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr || !session?.access_token) {
+    throw new Error('You must be signed in as a mechanic or admin to run damage prediction.');
+  }
+
+  const formData = new FormData();
+  formData.append('photo', {
+    uri,
+    name: `damage-${Date.now()}.jpg`,
+    type: 'image/jpeg',
+  });
+
+  const response = await fetch(`${apiUrl}/api/predict/damage`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: formData,
+  });
+
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok || json.success === false) {
+    throw new Error(json.message || `Damage prediction failed (HTTP ${response.status}).`);
+  }
+
+  const predictedClass = json.predicted_class || json.class || json.prediction || 'normal';
+  const damageConfidence = Number(json.damage_confidence ?? json.confidence ?? 0);
+
+  return {
+    ok: true,
+    task: 'damage',
+    data: {
+      predicted_class: predictedClass,
+      damage_confidence: damageConfidence,
+      final_class: predictedClass,
+      mechanic_confirmed: false,
+    },
+    confidence: damageConfidence >= 0.75 ? 'high' : damageConfidence >= 0.45 ? 'medium' : 'low',
+    error: null,
+  };
+}
+
+/**
  * Calls the `ai-agents` Supabase Edge Function, or returns clearly labelled
  * mock data when `mockMode` is explicitly enabled (off by default).
  */
-export async function invokeAiAgent({ task, imagePath, imageBase64, component, items = [], mockMode = false }) {
+export async function invokeAiAgent({ task, imagePath, component, items = [], mockMode = false }) {
   if (mockMode) {
-    return getMockAiResponse({ task, component });
+    return {
+      ok: true,
+      task: task || 'component',
+      data: { component: component || 'tyre', condition: 'warning', issues: ['Mock issue'], recommendation: 'Mock check' },
+      confidence: 'medium',
+      error: null,
+      isMock: true,
+    };
   }
 
   const { data, error } = await supabase.functions.invoke('ai-agents', {
     body: {
       task,
       image_path: imagePath || '',
-      ...(imageBase64 ? { image_base64: imageBase64 } : {}),
       component: component || '',
       items,
     },
@@ -55,67 +113,4 @@ export async function invokeAiAgent({ task, imagePath, imageBase64, component, i
   }
 
   return data;
-}
-
-function getMockAiResponse({ task, component }) {
-  switch (task) {
-    case 'plate':
-      return {
-        ok: true,
-        task: 'plate',
-        data: { registration_number: 'GJ01AB1234' },
-        confidence: 'high',
-        error: null,
-        isMock: true,
-      };
-    case 'odometer':
-      return {
-        ok: true,
-        task: 'odometer',
-        data: { km: 42850 },
-        confidence: 'medium',
-        error: null,
-        isMock: true,
-      };
-    case 'component':
-      return {
-        ok: true,
-        task: 'component',
-        data: {
-          component: component || 'tyre',
-          condition: 'warning',
-          issues: ['Mock: Minor wear detected'],
-          recommendation: 'Mock: Schedule routine check.',
-        },
-        confidence: 'medium',
-        error: null,
-        isMock: true,
-      };
-    case 'bill':
-      return {
-        ok: true,
-        task: 'bill',
-        data: {
-          service_date: new Date().toISOString().slice(0, 10),
-          items: [{ description: 'Mock: Oil & Filter Change', cost: 2500 }],
-          total_cost: 2500,
-        },
-        confidence: 'high',
-        error: null,
-        isMock: true,
-      };
-    case 'advice':
-    default:
-      return {
-        ok: true,
-        task: task || 'advice',
-        data: {
-          summary: 'Mock: Overall vehicle condition is fair.',
-          actions: ['Mock: Check tyre pressure'],
-        },
-        confidence: 'medium',
-        error: null,
-        isMock: true,
-      };
-  }
 }

@@ -5,15 +5,29 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+const supabaseAnonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY)?.trim();
 
 if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error(
-    'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in mobile-app/.env.',
+    'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and a public anon or publishable key in mobile-app/.env.',
   );
 }
 
-if (supabaseAnonKey.startsWith('sb_secret_')) {
+const isLegacyJwt = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(supabaseAnonKey);
+let legacyJwtRole = null;
+if (isLegacyJwt) {
+  try {
+    const payloadSegment = supabaseAnonKey.split('.')[1];
+    const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded));
+    legacyJwtRole = payload.role;
+  } catch {
+    legacyJwtRole = null;
+  }
+}
+
+if (supabaseAnonKey.startsWith('sb_secret_') || legacyJwtRole === 'service_role') {
   throw new Error('A Supabase secret/service-role key cannot be used in the mobile app. Use a public anon/publishable key.');
 }
 

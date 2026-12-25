@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 const upload = multer({
@@ -16,7 +17,7 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
  * Proxies to Roboflow Hosted Inference API using process.env.ROBOFLOW_API_KEY.
  * Does not persist anything to the database.
  */
-router.post('/detect', upload.single('image'), async (req, res) => {
+router.post('/detect', authenticate, requireRole('mechanic', 'admin'), upload.single('image'), async (req, res) => {
   try {
     const apiKey = process.env.ROBOFLOW_API_KEY;
     if (!apiKey) {

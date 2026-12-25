@@ -11,16 +11,15 @@ import {
   Platform,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
-import { useAuth } from '../../context/AuthContext';
+import { useMechanicData } from '../../hooks/useMechanicData';
+import { updateVehicleOdometer } from '../../services/supabaseData';
 import { AppIcon, IconButton } from '../../components/ui';
 
 export default function VehicleProfileScreen({ route, navigation }) {
   const vehicleId = route?.params?.vehicleId;
-  const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState('Overview'); // 'Overview' | 'Inspections' | 'Services' | 'Findings' | 'Details'
-  const [, setRefreshKey] = useState(0);
+  const { vehicles, inspections, services, loading, error, refresh } = useMechanicData(vehicleId);
 
   // Modals
   const [showEditModal, setShowEditModal] = useState(false);
@@ -50,24 +49,17 @@ export default function VehicleProfileScreen({ route, navigation }) {
     ownerAddress: '',
   });
 
-  useEffect(() => {
-    const unsubscribe = dataStore.subscribe(() => {
-      setRefreshKey((k) => k + 1);
-    });
-    return unsubscribe;
-  }, []);
-
-  const vehicle = dataStore.getVehicleById(vehicleId);
+  const vehicle = vehicles.find((row) => row.id === vehicleId);
 
   useEffect(() => {
     if (vehicle) {
       setEditForm({
         odometerKm: String(vehicle.odometerKm || ''),
-        variant: vehicle.variant || '',
-        ownerName: vehicle.ownerName || '',
-        ownerPhone: vehicle.ownerPhone || '',
-        ownerEmail: vehicle.ownerEmail || '',
-        ownerAddress: vehicle.ownerAddress || '',
+        variant: '',
+        ownerName: '',
+        ownerPhone: '',
+        ownerEmail: '',
+        ownerAddress: '',
       });
     }
   }, [vehicle?.id, vehicle?.odometerKm]);
@@ -75,21 +67,18 @@ export default function VehicleProfileScreen({ route, navigation }) {
   if (!vehicle) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.errorText}>Vehicle Not Found</Text>
+        <Text style={styles.errorText}>{loading ? 'Loading vehicle…' : error || 'Vehicle Not Found'}</Text>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.navigate('VehicleSearch')}
+          onPress={error ? refresh : () => navigation.navigate('VehicleSearch')}
         >
-          <Text style={styles.backBtnText}>Return to Vehicle Search</Text>
+          <Text style={styles.backBtnText}>{error ? 'Retry' : 'Return to Vehicle Search'}</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
   // Load records for this vehicle
-  const inspections = dataStore.getInspections({ vehicleId: vehicle.id });
-  const services = dataStore.getServices({ vehicleId: vehicle.id });
-
   // Latest inspection & service
   const latestInspection = inspections.find((i) => i.status !== 'VOIDED');
   const latestService = services.find((s) => s.status !== 'VOIDED');
@@ -110,27 +99,17 @@ export default function VehicleProfileScreen({ route, navigation }) {
   });
 
   // Handle Edit Vehicle
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     try {
       const newOdo = parseInt(editForm.odometerKm, 10);
       if (isNaN(newOdo) || newOdo < vehicle.odometerKm) {
         Alert.alert('Invalid Odometer', `New odometer reading cannot be less than ${vehicle.odometerKm} km.`);
         return;
       }
-      dataStore.updateVehicle(
-        vehicle.id,
-        {
-          odometerKm: newOdo,
-          variant: editForm.variant.trim(),
-          ownerName: editForm.ownerName.trim(),
-          ownerPhone: editForm.ownerPhone.trim(),
-          ownerEmail: editForm.ownerEmail.trim(),
-          ownerAddress: editForm.ownerAddress.trim(),
-        },
-        { id: user?.mechanicId || '1001', name: user?.name || 'Mechanic' }
-      );
+      await updateVehicleOdometer(vehicle.id, newOdo);
+      refresh();
       setShowEditModal(false);
-      Alert.alert('Success', 'Vehicle profile updated successfully.');
+      Alert.alert('Saved', 'Odometer reading updated. Other vehicle and owner contact fields are not available in the current database schema.');
     } catch (err) {
       Alert.alert('Error', err.message);
     }
@@ -142,17 +121,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
       Alert.alert('Reason Required', 'Please provide an archiving reason (e.g. Scrapped, Decommissioned, Transferred).');
       return;
     }
-    try {
-      dataStore.archiveVehicle(vehicle.id, archiveReason, {
-        id: user?.mechanicId || '1001',
-        name: user?.name || 'Mechanic',
-      });
-      setShowArchiveModal(false);
-      setArchiveReason('');
-      Alert.alert('Archived', 'Vehicle has been archived. All historical records remain safely intact.');
-    } catch (err) {
-      Alert.alert('Error', err.message);
-    }
+    Alert.alert('Unavailable', 'Vehicle archive fields are not present in the current database schema.');
   };
 
   // Handle Void Inspection
@@ -161,18 +130,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
       Alert.alert('Reason Required', 'Please enter a reason for voiding this inspection.');
       return;
     }
-    try {
-      dataStore.voidInspection(selectedInspection.id, voidInspReason, {
-        id: user?.mechanicId || '1001',
-        name: user?.name || 'Mechanic',
-      });
-      setShowVoidInspModal(false);
-      setSelectedInspection(null);
-      setVoidInspReason('');
-      Alert.alert('Success', 'Inspection record marked as VOIDED.');
-    } catch (err) {
-      Alert.alert('Error', err.message);
-    }
+    Alert.alert('Unavailable', 'Void reason and void status fields are not present in the current database schema.');
   };
 
   // Handle Void Service
@@ -181,18 +139,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
       Alert.alert('Reason Required', 'Please enter a reason for voiding this service record.');
       return;
     }
-    try {
-      dataStore.voidService(selectedService.id, voidSrvReason, {
-        id: user?.mechanicId || '1001',
-        name: user?.name || 'Mechanic',
-      });
-      setShowVoidSrvModal(false);
-      setSelectedService(null);
-      setVoidSrvReason('');
-      Alert.alert('Success', 'Service record marked as VOIDED.');
-    } catch (err) {
-      Alert.alert('Error', err.message);
-    }
+    Alert.alert('Unavailable', 'Void reason and void status fields are not present in the current database schema.');
   };
 
   return (
@@ -227,7 +174,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               </Text>
               <Text style={styles.variantYearText}>
                 {vehicle.variant ? `${vehicle.variant} • ` : ''}
-                {vehicle.year} • {vehicle.fuelType}
+                {vehicle.year || 'Year not recorded'}
               </Text>
             </View>
 
@@ -271,7 +218,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
             <View style={styles.metricItem}>
               <Text style={styles.metricLabel}>Coverage</Text>
               <Text style={styles.metricValue}>
-                {latestInspection?.coverage ? `${latestInspection.coverage}%` : '0%'}
+                {latestInspection?.coverage != null ? `${latestInspection.coverage}%` : 'N/A'}
               </Text>
             </View>
           </View>
@@ -280,7 +227,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
           <View style={styles.ownerRow}>
             <Text style={styles.ownerTitle}>Owner: </Text>
             <Text style={styles.ownerValue}>
-              {vehicle.ownerName} ({vehicle.ownerPhone})
+              Owner profile linked
             </Text>
           </View>
         </View>
@@ -703,11 +650,11 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <DetailRow label="Registration" value={vehicle.regNumber} />
               <DetailRow label="Manufacturer" value={vehicle.manufacturer} />
               <DetailRow label="Model" value={vehicle.model} />
-              <DetailRow label="Variant / Trim" value={vehicle.variant || 'Standard'} />
+              <DetailRow label="Variant / Trim" value={vehicle.variant || 'Not recorded'} />
               <DetailRow label="Model Year" value={String(vehicle.year)} />
-              <DetailRow label="Fuel Type" value={vehicle.fuelType} />
+              <DetailRow label="Fuel Type" value={vehicle.fuelType || 'Not recorded'} />
               <DetailRow label="Current Odometer" value={`${vehicle.odometerKm.toLocaleString()} km`} />
-              <DetailRow label="Status" value={vehicle.isArchived ? 'ARCHIVED' : 'ACTIVE'} />
+              <DetailRow label="Status" value="Registered" />
 
               {vehicle.isArchived && (
                 <DetailRow label="Archived Reason" value={vehicle.archiveReason || 'None'} />
@@ -717,11 +664,11 @@ export default function VehicleProfileScreen({ route, navigation }) {
             <View style={[styles.detailsCard, { marginTop: 16 }]}>
               <Text style={styles.detailsSectionTitle}>Customer & Ownership</Text>
 
-              <DetailRow label="Owner Name" value={vehicle.ownerName} />
+              <DetailRow label="Owner Name" value="Unavailable in current profile query" />
               <DetailRow label="Owner ID" value={vehicle.ownerId} />
-              <DetailRow label="Contact Phone" value={vehicle.ownerPhone} />
-              <DetailRow label="Contact Email" value={vehicle.ownerEmail || 'Not Provided'} />
-              <DetailRow label="Registered Address" value={vehicle.ownerAddress || 'Not Provided'} />
+              <DetailRow label="Contact Phone" value="Not stored in current schema" />
+              <DetailRow label="Contact Email" value="Not available" />
+              <DetailRow label="Registered Address" value="Not stored in current schema" />
               <DetailRow
                 label="Registered On"
                 value={new Date(vehicle.createdAt).toLocaleDateString('en-IN')}
@@ -771,7 +718,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={editForm.variant}
-                onChangeText={(t) => setEditForm((f) => ({ ...f, variant: t }))}
+                editable={false}
                 placeholder="e.g. SX(O) Turbo"
                 placeholderTextColor={colors.textMuted}
               />
@@ -780,7 +727,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={editForm.ownerName}
-                onChangeText={(t) => setEditForm((f) => ({ ...f, ownerName: t }))}
+                editable={false}
                 placeholder="Full Name"
                 placeholderTextColor={colors.textMuted}
               />
@@ -789,7 +736,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={editForm.ownerPhone}
-                onChangeText={(t) => setEditForm((f) => ({ ...f, ownerPhone: t }))}
+                editable={false}
                 keyboardType="phone-pad"
                 placeholder="10-digit mobile"
                 placeholderTextColor={colors.textMuted}
@@ -799,7 +746,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={editForm.ownerEmail}
-                onChangeText={(t) => setEditForm((f) => ({ ...f, ownerEmail: t }))}
+                editable={false}
                 keyboardType="email-address"
                 placeholder="email@example.com"
                 placeholderTextColor={colors.textMuted}
@@ -809,7 +756,7 @@ export default function VehicleProfileScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={editForm.ownerAddress}
-                onChangeText={(t) => setEditForm((f) => ({ ...f, ownerAddress: t }))}
+                editable={false}
                 placeholder="City / Area"
                 placeholderTextColor={colors.textMuted}
               />

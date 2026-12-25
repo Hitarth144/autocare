@@ -10,10 +10,11 @@ import serviceRoutes from './routes/serviceRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import ownerRoutes from './routes/ownerRoutes.js';
+import superAdminRoutes from './routes/superAdminRoutes.js';
 
 const app = express();
 const instanceId = createHash('sha256')
-  .update(`autocare:${yhostname()}:${process.env.PORT || 5000}`)
+  .update(`autocare:${hostname()}:${process.env.PORT || 5000}`)
   .digest('hex');
 
 // Middlewares
@@ -36,6 +37,7 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/owner', ownerRoutes);
+app.use('/api/super-admin', superAdminRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

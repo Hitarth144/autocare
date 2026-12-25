@@ -5,41 +5,42 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeQuickPill } from '../components/ThemeToggle';
 
 export default function LoginScreen() {
-  const [identifier, setIdentifier] = useState('9876543210');
-  const [password, setPassword] = useState('OwnerPass@123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const { login } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const { login, authError } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
+    if (loading) return;
     setError('');
-    if (!identifier.trim() || !password.trim()) {
-      setError('Please enter your Phone Number or 4-Digit Mechanic Code.');
+    if (!identifier.trim() || !password) {
+      setError('Please enter your account email and password.');
       return;
     }
-
-    const res = login(identifier, password);
-    if (!res.success) {
-      setError('Invalid login credentials.');
+    setLoading(true);
+    try {
+      const res = await login(identifier, password);
+      if (!res.success) setError(res.error || 'Could not sign in.');
+    } catch (loginError) {
+      setError(loginError.message || 'Could not sign in.');
+    } finally {
+      setLoading(false);
     }
-  };
-
-  const fillQuick = (id, pass) => {
-    setIdentifier(id);
-    setPassword(pass);
-    setError('');
   };
 
   return (
@@ -68,26 +69,27 @@ export default function LoginScreen() {
           <View style={styles.card}>
             <Text style={styles.cardHeader}>Sign In</Text>
             <Text style={styles.cardSub}>
-              Enter your mobile phone number as an Owner, or your 4-digit code as a Mechanic.
+              Sign in with the email and password for your customer or mechanic account.
             </Text>
 
-            {error ? (
+            {error || authError ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorIcon}>⚠️</Text>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={styles.errorText}>{error || authError}</Text>
               </View>
             ) : null}
 
             {/* Credential Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Phone Number / 4-Digit Code</Text>
+              <Text style={styles.label}>Email Address</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Phone (Owner) or 4-digit Code (Mechanic)"
+                placeholder="name@example.com"
                 placeholderTextColor={colors.textMuted}
                 value={identifier}
                 onChangeText={setIdentifier}
-                keyboardType="numeric"
+                keyboardType="email-address"
+                autoComplete="email"
                 autoCapitalize="none"
               />
             </View>
@@ -106,41 +108,12 @@ export default function LoginScreen() {
             </View>
 
             {/* Login Action Button */}
-            <TouchableOpacity style={styles.button} onPress={handleLogin} activeOpacity={0.85}>
-              <Text style={styles.buttonText}>Authenticate & Enter</Text>
+            <TouchableOpacity style={[styles.button, loading && { opacity: 0.65 }]} onPress={handleLogin} activeOpacity={0.85} disabled={loading}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Authenticate & Enter</Text>}
             </TouchableOpacity>
 
-            {/* One-Tap Demo Quick Fill Section */}
             <View style={styles.demoSection}>
-              <Text style={styles.demoTitle}>Instant Demo Profiles:</Text>
-              <View style={styles.demoButtonsRow}>
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.ownerBtn]}
-                  onPress={() => fillQuick('9876543210', 'OwnerPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🚗</Text>
-                  <Text style={styles.demoBtnText}>Vehicle Owner</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.mechBtn]}
-                  onPress={() => fillQuick('1001', 'MechPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🔧</Text>
-                  <Text style={styles.demoBtnText}>Mechanic (#1001)</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.demoBtn, styles.tempBtn]}
-                  onPress={() => fillQuick('9811223344', 'TempPass@123')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.demoBtnEmoji}>🔑</Text>
-                  <Text style={styles.demoBtnText}>Temp Password</Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={styles.demoTitle}>Use your registered AutoCare account. Demo credentials are not available.</Text>
             </View>
           </View>
 

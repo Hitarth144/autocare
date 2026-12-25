@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../../theme/colors';
-import { uploadInspectionPhoto, invokeAiAgent } from './captureService';
+import { uploadInspectionPhoto, invokeAiAgent, predictDamageWithToken } from './captureService';
 import ReviewScreen from './ReviewScreen';
 
 /**
@@ -86,38 +86,16 @@ export default function CaptureFlow({
     try {
       let ai;
       if (task === 'damage') {
-        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
-        if (!backendUrl) {
-          throw new Error('Set EXPO_PUBLIC_BACKEND_URL in mobile-app/.env to the reachable backend URL.');
-        }
-        if (!photoBase64) {
-          throw new Error('Could not convert the selected photo. Please select it again.');
-        }
-
-        setImagePath(null);
-        console.info('[DamageDetection] Express API request started');
-        const response = await fetch(`${backendUrl}/api/damage/detect`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: photoBase64 }),
-        });
-        console.info(`[DamageDetection] Backend response status: ${response.status}`);
-
-        const payload = await response.json().catch(() => null);
-        if (!response.ok || !payload?.success) {
-          throw new Error(payload?.message || `Damage detection failed (HTTP ${response.status}).`);
-        }
-
-        const predictions = Array.isArray(payload.predictions) ? payload.predictions : [];
-        console.info(`[DamageDetection] Predictions received: ${predictions.length}`);
-        const topConfidence = Number(payload.topConfidence) || 0;
-        ai = {
-          ok: true,
-          task,
-          data: { ...payload, predictions },
-          confidence: topConfidence >= 85 ? 'high' : topConfidence >= 50 ? 'medium' : 'low',
-          error: null,
-        };
+        const uploadedPath = !mockMode
+          ? await uploadInspectionPhoto({
+              uri: photoUri,
+              vehicleId,
+              inspectionId,
+              fileName: `damage-${Date.now()}`,
+            })
+          : `${vehicleId || 'mock'}/${inspectionId || 'mock'}/damage.jpg`;
+        setImagePath(uploadedPath);
+        ai = await predictDamageWithToken({ uri: photoUri });
       } else {
         let uploadedPath = null;
         if (!mockMode) {

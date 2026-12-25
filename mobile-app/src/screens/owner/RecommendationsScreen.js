@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,40 +8,27 @@ import {
   Alert,
   StatusBar,
 } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
 import { AppIcon, Header } from '../../components/ui';
 
 const PRIORITY_TABS = ['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
 export default function RecommendationsScreen() {
-  const { user, selectedVehicleId, switchVehicle } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, vehicle: car, snapshot, loading, error, refresh } = useOwnerData();
   const [priorityFilter, setPriorityFilter] = useState('ALL');
-  const [, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const car = currentVehicleId ? dataStore.getVehicleById(currentVehicleId) : null;
-  const tips = currentVehicleId ? dataStore.getOwnerVehicleTips(currentVehicleId, priorityFilter) : [];
+  const tips = (snapshot?.tips || []).filter((tip) => priorityFilter === 'ALL' || tip.priority === priorityFilter);
 
   const handleToggleCompleted = (tip) => {
-    dataStore.toggleTipCompleted(tip.id);
-    Alert.alert(
-      tip.status === 'COMPLETED' ? 'Marked as Pending' : 'Action Completed',
-      `"${tip.title}" updated.`
-    );
+    Alert.alert('Status unavailable', 'The current inspection schema stores recommendations as text and has no completion status field.');
   };
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={styles.emptyText}>Loading inspection recommendations…</Text> : null}
+        {error ? <View><Text style={styles.emptyText}>Could not load recommendations: {error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyTitle}>Retry</Text></TouchableOpacity></View> : null}
         {/* Header */}
         <Header eyebrow="PERSONALIZED TIPS" title="Maintenance tips" subtitle={`Actions based on ${car?.regNumber || 'your vehicle'}'s inspection results and service schedule.`} />
 

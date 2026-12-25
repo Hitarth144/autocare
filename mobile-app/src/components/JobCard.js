@@ -56,7 +56,7 @@ export default function JobCard({ job, onStartJob, onViewDetails }) {
           {job.manufacturer} {job.model}
         </Text>
         <Text style={styles.carSub}>
-          {job.variant ? `${job.variant} · ` : ''}{job.fuelType || 'Petrol'}{job.year ? ` · ${job.year}` : ''}
+          {job.variant ? `${job.variant} · ` : ''}{job.fuelType || 'Fuel not recorded'}{job.year ? ` · ${job.year}` : ''}
         </Text>
       </View>
 

@@ -2,21 +2,11 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, UserCheck, LogOut, Car, Sun, Moon } from 'lucide-react';
+import { LogOut, Car, Sun, Moon } from 'lucide-react';
 
 const Navbar = () => {
-  const { user, logout, switchRole, isSuperAdmin } = useAuth();
+  const { user, logout, isSuperAdmin } = useAuth();
   const { theme, setTheme } = useTheme();
-  const navigate = useNavigate();
-
-  const handleRoleSwitch = (newRole) => {
-    switchRole(newRole);
-    if (newRole === 'SUPER_ADMIN') {
-      navigate('/super/admins');
-    } else {
-      navigate('/');
-    }
-  };
 
   return (
     <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30 shadow-sm dark:shadow-none">
@@ -71,33 +61,6 @@ const Navbar = () => {
           >
             <Moon className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
             <span>Dark</span>
-          </button>
-        </div>
-
-        {/* Quick Role Switcher Pill for Testing / Viva Evaluation */}
-        <div className="hidden lg:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-1 text-xs">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 px-2 font-medium">Demo Role:</span>
-          <button
-            onClick={() => handleRoleSwitch('SUPER_ADMIN')}
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              isSuperAdmin
-                ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Super Admin
-          </button>
-          <button
-            onClick={() => handleRoleSwitch('ADMIN')}
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              !isSuperAdmin
-                ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            Admin
           </button>
         </div>
 

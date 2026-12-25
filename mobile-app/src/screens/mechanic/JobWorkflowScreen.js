@@ -6,17 +6,18 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
   Modal,
   Alert,
   Image,
   ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { dataStore, calculateServiceTotals } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
+import { addServiceRecord, saveInspection } from '../../services/supabaseData';
 import { classifyDamagePhoto } from '../../services/damagePredictionClient';
 import ConditionSelector from '../../components/ConditionSelector';
 import MeasurementInput from '../../components/MeasurementInput';
@@ -50,7 +51,8 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const vehicleId = route?.params?.vehicleId;
-  const vehicle = dataStore.getVehicleById(vehicleId);
+  const { vehicles, loading: vehicleLoading, error: vehicleError, refresh } = useMechanicData(vehicleId);
+  const vehicle = vehicles.find((row) => row.id === vehicleId);
 
   // Workflow Steps: 1: Vehicle, 2: Photo & Damage Scan, 3: Inspection, 4: Review, 5: Service, 6: Complete
   const [currentStep, setCurrentStep] = useState(1);
@@ -148,14 +150,14 @@ export default function JobWorkflowScreen({ route, navigation }) {
   // ----------------------------------------------------
   const [activeSystemModal, setActiveSystemModal] = useState(null);
   const [inspectionState, setInspectionState] = useState({
-    ENGINE: { checked: true, condition: 'GOOD', oilCondition: 'Clean Golden', leaks: 'None', noise: 'Smooth', obd: '0 Trouble Codes', notes: '' },
-    BATTERY: { checked: true, condition: 'GOOD', voltage: '12.6', loadTest: 'Passed', terminals: 'Clean & Greased', notes: '' },
-    BRAKES: { checked: true, condition: 'GOOD', padThicknessMm: '6.5', rearPadMm: '6.0', discCondition: 'Smooth / Good', notes: '' },
-    TYRES: { checked: true, condition: 'GOOD', treadDepthMm: '4.2', pressurePsi: '33', hasBulge: false, notes: '' },
-    SUSPENSION: { checked: true, condition: 'GOOD', shockLeak: 'None (Dry)', bushingPlay: 'Intact', notes: '' },
-    TRANSMISSION: { checked: true, condition: 'GOOD', shiftQuality: 'Smooth', fluidCondition: 'Clean', notes: '' },
-    COOLING: { checked: true, condition: 'GOOD', coolantLevel: 'Full', leaks: 'None', fanOp: 'Operational', notes: '' },
-    ELECTRICAL: { checked: true, condition: 'GOOD', lights: 'Functional', chargingVolts: '14.2', notes: '' },
+    ENGINE: { checked: false, condition: 'UNCLEAR', oilCondition: '', leaks: '', noise: '', obd: '', notes: '' },
+    BATTERY: { checked: false, condition: 'UNCLEAR', voltage: '', loadTest: '', terminals: '', notes: '' },
+    BRAKES: { checked: false, condition: 'UNCLEAR', padThicknessMm: '', rearPadMm: '', discCondition: '', notes: '' },
+    TYRES: { checked: false, condition: 'UNCLEAR', treadDepthMm: '', pressurePsi: '', hasBulge: false, notes: '' },
+    SUSPENSION: { checked: false, condition: 'UNCLEAR', shockLeak: '', bushingPlay: '', notes: '' },
+    TRANSMISSION: { checked: false, condition: 'UNCLEAR', shiftQuality: '', fluidCondition: '', notes: '' },
+    COOLING: { checked: false, condition: 'UNCLEAR', coolantLevel: '', leaks: '', fanOp: '', notes: '' },
+    ELECTRICAL: { checked: false, condition: 'UNCLEAR', lights: '', chargingVolts: '', notes: '' },
   });
 
   // Finalized inspection telemetry
@@ -167,22 +169,19 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const [serviceRecorded, setServiceRecorded] = useState(false);
   const [component, setComponent] = useState('General');
   const [workPerformed, setWorkPerformed] = useState('');
-  const [parts, setParts] = useState([
-    { id: '1', partName: 'Fully Synthetic Engine Oil 5W-30 (3.5L)', partNumber: 'OIL-5W30-SYN', quantity: '1', unitCost: '2200' },
-    { id: '2', partName: 'Engine Oil Filter Cartridge', partNumber: 'FLT-OEM-091', quantity: '1', unitCost: '350' },
-  ]);
-  const [labourCost, setLabourCost] = useState('1200');
+  const [parts, setParts] = useState([]);
+  const [labourCost, setLabourCost] = useState('');
   const [nextServiceDueDate, setNextServiceDueDate] = useState('');
   const [nextServiceDueOdo, setNextServiceDueOdo] = useState('');
-  const [serviceTotals, setServiceTotals] = useState({ partsTotal: 2550, labourTotal: 1200, grandTotal: 3750 });
+  const [serviceTotals, setServiceTotals] = useState({ partsTotal: 0, labourTotal: 0, grandTotal: 0 });
 
   // Update service totals when parts or labor change
   useEffect(() => {
-    const calc = calculateServiceTotals(parts, labourCost);
+    const partsCost = parts.reduce((sum, part) => sum + (Number(part.quantity) || 0) * (Number(part.unitCost) || 0), 0);
     setServiceTotals({
-      partsTotal: calc?.partsCost ?? 0,
-      labourTotal: calc?.labourCost ?? 0,
-      grandTotal: calc?.totalCost ?? 0,
+      partsTotal: partsCost,
+      labourTotal: Number(labourCost) || 0,
+      grandTotal: partsCost + (Number(labourCost) || 0),
     });
   }, [parts, labourCost]);
 
@@ -224,78 +223,56 @@ export default function JobWorkflowScreen({ route, navigation }) {
     }));
   };
 
-  const handleFinishInspection = () => {
-    // Build inspection payload using existing scoring format
-    const componentsPayload = SYSTEMS.map((s) => {
-      const state = inspectionState[s.id] || { checked: false, condition: 'GOOD' };
-      if (!state.checked) {
-        return { name: s.name, inspected: false, score: null, status: 'NOT_INSPECTED' };
-      }
+  const buildInspectionItems = () => SYSTEMS.map((system) => {
+    const state = inspectionState[system.id] || {};
+    const readings = Object.fromEntries(Object.entries(state).filter(([key, value]) => !['checked', 'condition', 'notes'].includes(key) && value !== '' && value != null));
+    const key = system.name.toLowerCase().replace(/\s+/g, '_');
+    return {
+      component: key,
+      name: system.name,
+      inspected: Boolean(state.checked),
+      condition: state.checked ? String(state.condition || 'UNCLEAR').toLowerCase() : 'unclear',
+      confidence: 'low',
+      score: null,
+      issues: state.notes ? [state.notes] : [],
+      recommendation: null,
+      readings,
+    };
+  });
 
-      let score = 88;
-      if (state.condition === 'CRITICAL') score = 40;
-      else if (state.condition === 'WARNING' || state.condition === 'ATTENTION') score = 68;
-
-      let readings = {};
-      if (s.id === 'BRAKES') {
-        readings.padThicknessMm = parseFloat(state.padThicknessMm) || 6.5;
-        if (readings.padThicknessMm < 2.0) score = 35;
-      } else if (s.id === 'TYRES') {
-        readings.treadDepthMm = parseFloat(state.treadDepthMm) || 4.2;
-        readings.pressurePsi = parseFloat(state.pressurePsi) || 33;
-        if (readings.treadDepthMm < 1.6) score = 35;
-      } else if (s.id === 'BATTERY') {
-        readings.voltage = parseFloat(state.voltage) || 12.6;
-      }
-
-      return {
-        name: s.name,
-        inspected: true,
-        score,
-        status: state.condition === 'CRITICAL' ? 'CRITICAL' : state.condition === 'WARNING' ? 'WARNING' : 'GOOD',
-        readings,
-      };
-    });
-
+  const handleFinishInspection = async () => {
     try {
-      const finalized = dataStore.finalizeInspection(
-        {
-          vehicleId: vehicle.id,
-          odometerKm: vehicle.odometerKm,
-          notes: 'Multi-point vehicle inspection completed via mechanic workflow.',
-          components: componentsPayload,
-        },
-        { id: user?.mechanicId || user?.code || '1001', name: user?.name || 'Technician' }
-      );
-
+      const finalized = await saveInspection({
+        inspectionId: route?.params?.draftId,
+        vehicleId: vehicle.id,
+        mechanicId: user?.id,
+        odometerKm: vehicle.odometerKm,
+        summary: '',
+        items: buildInspectionItems(),
+        status: 'approved',
+        damageAssessment: damageChecklist.length ? { predictions: damageChecklist } : null,
+      });
       setFinalizedInspection(finalized);
-      setCurrentStep(4); // Move to Step 4: Review
+      setCurrentStep(4);
     } catch (err) {
       Alert.alert('Inspection Error', err.message || 'Failed to finalize inspection.');
     }
   };
 
-  const handleSaveInspectionDraft = () => {
+  const handleSaveInspectionDraft = async () => {
     try {
-      const componentsPayload = SYSTEMS.map((s) => ({
-        name: s.name,
-        inspected: Boolean(inspectionState[s.id]?.checked),
-        score: 80,
-        status: inspectionState[s.id]?.condition || 'GOOD',
-      }));
-
-      dataStore.saveInspectionDraft(
-        {
-          vehicleId: vehicle.id,
-          odometerKm: vehicle.odometerKm,
-          notes: 'Draft inspection saved by technician.',
-          components: componentsPayload,
-        },
-        { id: user?.mechanicId || user?.code || '1001', name: user?.name || 'Technician' }
-      );
-
-      Alert.alert('Draft Saved', 'Inspection draft saved. You can resume this anytime from your dashboard.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+      const draft = await saveInspection({
+        inspectionId: route?.params?.draftId,
+        vehicleId: vehicle.id,
+        mechanicId: user?.id,
+        odometerKm: vehicle.odometerKm,
+        summary: '',
+        items: buildInspectionItems(),
+        status: 'draft',
+        damageAssessment: damageChecklist.length ? { predictions: damageChecklist } : null,
+      });
+      Alert.alert('Draft Saved', 'Inspection draft saved.', [
+        { text: 'OK', onPress: () => navigation.navigate('InspectionWizard', { vehicleId: vehicle.id, draftId: draft.id }) },
       ]);
     } catch (e) {
       Alert.alert('Save Failed', e.message);
@@ -320,33 +297,23 @@ export default function JobWorkflowScreen({ route, navigation }) {
     setParts((prev) => prev.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
   };
 
-  const handleCompleteService = () => {
+  const handleCompleteService = async () => {
     try {
-      dataStore.finalizeService(
-        {
-          vehicleId: vehicle.id,
-          serviceDate: new Date().toISOString().split('T')[0],
-          odometerKm: vehicle.odometerKm,
-          serviceType: 'Assigned Maintenance & Inspection Service',
-          component: component.trim() || 'General',
-          workPerformed: workPerformed.trim() || 'Completed recommended inspection items and service.',
-          remarks: 'Work verified and road tested.',
-          labourCost: parseFloat(labourCost) || 0,
-          parts: parts.map((p) => ({
-            partName: p.partName.trim() || 'Service Part',
-            partNumber: p.partNumber.trim() || null,
-            quantity: parseFloat(p.quantity) || 1,
-            unitCost: parseFloat(p.unitCost) || 0,
-          })),
-          nextServiceDueDate: nextServiceDueDate || undefined,
-          nextServiceDueOdometerKm: nextServiceDueOdo ? parseInt(nextServiceDueOdo, 10) : undefined,
-          damageFindings: damageChecklist,
-        },
-        { id: user?.mechanicId || user?.code || '1001', name: user?.name || 'Technician' }
-      );
+      if (!workPerformed.trim()) throw new Error('Enter the work performed before saving the service record.');
+      const normalizedParts = parts.filter((part) => part.partName.trim()).map((part) => ({
+        partName: part.partName.trim(), partNumber: part.partNumber.trim() || null,
+        quantity: Number(part.quantity) || 1, unitCost: Number(part.unitCost) || 0,
+      }));
+      const totalCost = normalizedParts.reduce((sum, part) => sum + part.quantity * part.unitCost, 0) + (Number(labourCost) || 0);
+      await addServiceRecord({
+        vehicleId: vehicle.id,
+        mechanicId: user?.id,
+        serviceDate: new Date().toISOString().slice(0, 10),
+        totalCost,
+        items: [{ serviceType: 'Inspection workflow service', component, workPerformed: workPerformed.trim(), odometerKm: vehicle.odometerKm, labourCost: Number(labourCost) || 0, parts: normalizedParts, nextServiceDueDate: nextServiceDueDate || null, nextServiceDueOdometerKm: nextServiceDueOdo ? Number(nextServiceDueOdo) : null, damageFindings: damageChecklist }],
+      });
 
       setServiceRecorded(true);
-      dataStore.updateJobStatus(vehicle.id, 'COMPLETED');
       setCurrentStep(6); // Move to Complete
     } catch (err) {
       Alert.alert('Service Error', err.message || 'Failed to save service.');
@@ -355,7 +322,6 @@ export default function JobWorkflowScreen({ route, navigation }) {
 
   const handleSkipService = () => {
     setServiceRecorded(false);
-    dataStore.updateJobStatus(vehicle.id, 'COMPLETED');
     setCurrentStep(6); // Move to Complete
   };
 
@@ -437,23 +403,23 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 </View>
                 <View style={styles.specRow}>
                   <Text style={styles.specKey}>Make & Model:</Text>
-                  <Text style={styles.specVal}>{vehicle.manufacturer} {vehicle.model} ({vehicle.variant || 'Standard'})</Text>
+                  <Text style={styles.specVal}>{vehicle.manufacturer} {vehicle.model}</Text>
                 </View>
                 <View style={styles.specRow}>
                   <Text style={styles.specKey}>Fuel & Year:</Text>
-                  <Text style={styles.specVal}>{vehicle.fuelType || 'Petrol'} · {vehicle.year || '2022'}</Text>
+                  <Text style={styles.specVal}>Year: {vehicle.year ?? 'Not recorded'}</Text>
                 </View>
                 <View style={styles.specRow}>
                   <Text style={styles.specKey}>Current Odometer:</Text>
-                  <Text style={styles.specVal}>{vehicle.odometerKm?.toLocaleString() || '34,800'} km</Text>
+                  <Text style={styles.specVal}>{vehicle.odometerKm != null ? `${vehicle.odometerKm.toLocaleString()} km` : 'Not recorded'}</Text>
                 </View>
               </View>
             </View>
 
             <View style={styles.card}>
               <Text style={styles.cardSection}>CUSTOMER CONTACT</Text>
-              <Text style={styles.customerName}>{vehicle.ownerName || 'Customer'}</Text>
-              <Text style={styles.customerPhone}>📱 {vehicle.ownerPhone || 'No phone recorded'}</Text>
+              <Text style={styles.customerName}>{vehicle.ownerName || vehicle.ownerEmail || 'Owner profile unavailable'}</Text>
+              <Text style={styles.customerPhone}>{vehicle.ownerEmail || 'Contact details not available'}</Text>
             </View>
 
             <TouchableOpacity
@@ -596,10 +562,10 @@ export default function JobWorkflowScreen({ route, navigation }) {
               {SYSTEMS.map((sys) => {
                 const state = inspectionState[sys.id] || { checked: false, condition: 'GOOD' };
                 let summary = '';
-                if (sys.id === 'BRAKES') summary = `Pads: ${state.padThicknessMm || '6.5'} mm · ${state.discCondition || 'Smooth'}`;
-                else if (sys.id === 'TYRES') summary = `Tread: ${state.treadDepthMm || '4.2'} mm · ${state.pressurePsi || '33'} PSI`;
-                else if (sys.id === 'BATTERY') summary = `Voltage: ${state.voltage || '12.6'} V · Load: ${state.loadTest || 'Passed'}`;
-                else if (sys.id === 'ENGINE') summary = `Oil: ${state.oilCondition || 'Clean'} · Leaks: ${state.leaks || 'None'}`;
+                if (sys.id === 'BRAKES') summary = `Pads: ${state.padThicknessMm || 'Not entered'} mm · ${state.discCondition || 'Not entered'}`;
+                else if (sys.id === 'TYRES') summary = `Tread: ${state.treadDepthMm || 'Not entered'} mm · ${state.pressurePsi || 'Not entered'} PSI`;
+                else if (sys.id === 'BATTERY') summary = `Voltage: ${state.voltage || 'Not entered'} V · Load: ${state.loadTest || 'Not entered'}`;
+                else if (sys.id === 'ENGINE') summary = `Oil: ${state.oilCondition || 'Not entered'} · Leaks: ${state.leaks || 'Not entered'}`;
                 else if (state.notes) summary = state.notes;
 
                 return (
@@ -641,7 +607,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
             <View style={styles.scoreCard}>
               <View style={styles.scoreRow}>
                 <View style={styles.scoreCircle}>
-                  <Text style={styles.scoreNumber}>{finalizedInspection.overallHealth ?? 82}</Text>
+                  <Text style={styles.scoreNumber}>{finalizedInspection.overallHealth ?? '—'}</Text>
                   <Text style={styles.scoreMax}>/ 100</Text>
                 </View>
                 <View style={styles.scoreMeta}>
@@ -697,7 +663,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
                         },
                       ]}
                     >
-                      {c.status} ({c.score ?? 80}/100)
+                      {c.status}{c.score != null ? ` (${c.score}/100)` : ''}
                     </Text>
                   </View>
                 </View>
@@ -956,7 +922,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
               </View>
               <Text style={styles.completeTitle}>Job Completed Successfully</Text>
               <Text style={styles.completeSub}>
-                Vehicle records, health telemetry, and service passport have been updated.
+                The inspection and service records shown here were saved to Supabase.
               </Text>
             </View>
 
@@ -969,7 +935,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
               <View style={styles.summaryItemRow}>
                 <Text style={styles.summaryItemKey}>Health Score:</Text>
                 <Text style={[styles.summaryItemVal, { color: colors.successText, fontWeight: '900' }]}>
-                  {finalizedInspection?.overallHealth ?? 85} / 100
+                  {finalizedInspection?.overallHealth != null ? `${finalizedInspection.overallHealth} / 100` : 'Not recorded'}
                 </Text>
               </View>
               <View style={styles.summaryItemRow}>
@@ -994,7 +960,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
               )}
               <View style={styles.summaryItemRow}>
                 <Text style={styles.summaryItemKey}>Customer:</Text>
-                <Text style={styles.summaryItemVal}>{vehicle.ownerName || 'Rajesh Sharma'}</Text>
+                <Text style={styles.summaryItemVal}>{vehicle.ownerName || vehicle.ownerEmail || 'Owner profile unavailable'}</Text>
               </View>
             </View>
 

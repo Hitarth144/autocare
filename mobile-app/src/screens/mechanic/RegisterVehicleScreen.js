@@ -9,8 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
-import { useAuth } from '../../context/AuthContext';
+import { getMyVehicles, lookupCustomerByEmail, registerVehicle } from '../../services/supabaseData';
 import { AppIcon } from '../../components/ui';
 
 const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
@@ -18,8 +17,6 @@ const VEHICLE_CLASSES = ['Hatchback', 'Sedan', 'SUV'];
 const USAGE_TYPES = ['City', 'Highway', 'Mixed'];
 
 export default function RegisterVehicleScreen({ navigation }) {
-  const { user } = useAuth();
-
   const [regNumber, setRegNumber] = useState('');
   const [manufacturer, setManufacturer] = useState('');
   const [model, setModel] = useState('');
@@ -32,8 +29,8 @@ export default function RegisterVehicleScreen({ navigation }) {
 
   // Customer details
   const [ownerName, setOwnerName] = useState('');
-  const [ownerPhone, setOwnerPhone] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [ownerAddress, setOwnerAddress] = useState('');
   const [existingOwnerVehicles, setExistingOwnerVehicles] = useState([]);
   const [isReturningCustomer, setIsReturningCustomer] = useState(false);
@@ -41,36 +38,36 @@ export default function RegisterVehicleScreen({ navigation }) {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handlePhoneChange = (text) => {
-    setOwnerPhone(text);
-    const clean = text.trim();
-    if (clean.length >= 10) {
-      const profile = dataStore.getOwnerProfile(clean);
-      const userVehicles = dataStore.getOwnerVehicles(clean);
-      if (profile || userVehicles.length > 0) {
-        setIsReturningCustomer(true);
-        setExistingOwnerVehicles(userVehicles);
-        if (!ownerName && profile?.name) setOwnerName(profile.name);
-        if (!ownerEmail && profile?.email) setOwnerEmail(profile.email);
-        if (!ownerAddress && profile?.address) setOwnerAddress(profile.address);
-      } else {
-        setIsReturningCustomer(false);
-        setExistingOwnerVehicles([]);
-      }
-    } else {
-      setIsReturningCustomer(false);
-      setExistingOwnerVehicles([]);
+  const handleEmailChange = async (text) => {
+    setOwnerEmail(text);
+    setOwnerId('');
+    setIsReturningCustomer(false);
+    setExistingOwnerVehicles([]);
+    const email = text.trim().toLowerCase();
+    if (!email.includes('@')) return;
+    try {
+      const profile = await lookupCustomerByEmail(email);
+      if (!profile) return;
+      setOwnerId(profile.id);
+      setOwnerName(profile.full_name || '');
+      const rows = await getMyVehicles();
+      const owned = rows.filter((vehicle) => vehicle.owner_id === profile.id || vehicle.ownerId === profile.id);
+      setExistingOwnerVehicles(owned);
+      setIsReturningCustomer(true);
+    } catch (lookupError) {
+      setError(lookupError.message || 'Could not verify this customer account.');
     }
   };
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
+    if (isSubmitting) return;
     setError('');
 
     const cleanReg = regNumber.trim().toUpperCase();
     const cleanMake = manufacturer.trim();
     const cleanModel = model.trim();
     const cleanOdo = odometerKm.trim();
-    const cleanPhone = ownerPhone.trim();
+    const cleanEmail = ownerEmail.trim().toLowerCase();
 
     if (!cleanReg) {
       setError('Vehicle registration number is required.');
@@ -84,34 +81,24 @@ export default function RegisterVehicleScreen({ navigation }) {
       setError('Valid current odometer reading is required.');
       return;
     }
-    if (!cleanPhone || cleanPhone.length < 10) {
-      setError('A valid 10-digit customer mobile number is required.');
+    if (!cleanEmail.includes('@')) {
+      setError('Enter the email address of an existing customer account.');
       return;
     }
 
     try {
       setIsSubmitting(true);
-      const newVehicle = dataStore.createVehicle(
-        {
-          regNumber: cleanReg,
-          manufacturer: cleanMake,
-          model: cleanModel,
-          variant: variant.trim(),
-          year: parseInt(year, 10) || new Date().getFullYear(),
-          fuelType,
-          vehicleClass,
-          usageType,
-          odometerKm: parseInt(cleanOdo, 10),
-          ownerName: ownerName.trim() || 'Valued Customer',
-          ownerPhone: cleanPhone,
-          ownerEmail: ownerEmail.trim().toLowerCase(),
-          ownerAddress: ownerAddress.trim(),
-        },
-        {
-          id: user?.mechanicId || '1001',
-          name: user?.name || 'Mechanic',
-        }
-      );
+      setIsSubmitting(true);
+      const profile = await lookupCustomerByEmail(cleanEmail);
+      if (!profile?.id || (ownerId && ownerId !== profile.id)) throw new Error('Customer verification changed. Check the email and retry.');
+      const newVehicle = await registerVehicle({
+        ownerId: profile.id,
+        registrationNumber: cleanReg,
+        make: cleanMake,
+        model: cleanModel,
+        year: parseInt(year, 10) || new Date().getFullYear(),
+        odometerKm: parseInt(cleanOdo, 10),
+      });
 
       Alert.alert(
         'Vehicle Registered',
@@ -298,14 +285,15 @@ export default function RegisterVehicleScreen({ navigation }) {
           </Text>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Customer Mobile Phone *</Text>
+            <Text style={styles.label}>Existing Customer Email *</Text>
             <TextInput
               style={styles.input}
-              placeholder="10-digit mobile number"
+              placeholder="customer@example.com"
               placeholderTextColor={colors.textMuted}
-              value={ownerPhone}
-              onChangeText={handlePhoneChange}
-              keyboardType="phone-pad"
+              value={ownerEmail}
+              editable={false}
+              keyboardType="email-address"
+              autoCapitalize="none"
             />
             {isReturningCustomer && (
               <View style={styles.returningBox}>
@@ -336,26 +324,26 @@ export default function RegisterVehicleScreen({ navigation }) {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address (Optional)</Text>
+            <Text style={styles.label}>Verified Email Address</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. rajesh@example.com"
               placeholderTextColor={colors.textMuted}
               value={ownerEmail}
-              onChangeText={setOwnerEmail}
+              onChangeText={handleEmailChange}
               keyboardType="email-address"
               autoCapitalize="none"
             />
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Residential / Office Address (Optional)</Text>
+            <Text style={styles.label}>Residential / Office Address (not stored by current schema)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Vastrapur, Ahmedabad"
               placeholderTextColor={colors.textMuted}
               value={ownerAddress}
-              onChangeText={setOwnerAddress}
+              editable={false}
             />
           </View>
 

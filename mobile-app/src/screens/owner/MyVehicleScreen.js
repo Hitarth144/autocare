@@ -1,20 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   Modal,
   StatusBar,
   Share,
   Platform,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { useTheme } from '../../context/ThemeContext';
-import { dataStore } from '../../services/dataStore';
 
 // Components
 import OwnerHeader from '../../components/owner/OwnerHeader';
@@ -35,10 +35,10 @@ const SYSTEM_ICONS = {
 };
 
 export default function MyVehicleScreen({ navigation }) {
-  const { user, selectedVehicleId, switchVehicle } = useAuth();
+  const { user } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, snapshot: dashboard, vehicle: car, loading, error, refresh, markAllRead, markRead } = useOwnerData();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [, setRefreshKey] = useState(0);
 
   // Modals
   const [selectedComponent, setSelectedComponent] = useState(null);
@@ -50,31 +50,26 @@ export default function MyVehicleScreen({ navigation }) {
   // Filter state for trends
   const [trendRange, setTrendRange] = useState('all');
 
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const dashboard = currentVehicleId ? dataStore.getOwnerVehicleDashboard(currentVehicleId) : null;
-  const car = dashboard?.vehicle || null;
-
   // Live alert unread count
-  const allAlerts = currentVehicleId ? dataStore.getOwnerVehicleAlerts(currentVehicleId, 'ALL') : [];
+  const allAlerts = dashboard?.alerts || [];
   const unreadAlerts = allAlerts.filter((a) => !a.read);
   const unreadCount = unreadAlerts.length;
 
   // Trends & Tips data
-  const trendsResult = currentVehicleId
-    ? dataStore.getOwnerVehicleTrends(currentVehicleId, trendRange)
-    : { dataPoints: [], vehicle: null };
-  const tips = currentVehicleId ? dataStore.getOwnerVehicleTips(currentVehicleId, 'ALL') : [];
+  const trendCutoff = trendRange === '3m' ? Date.now() - 90 * 86400000 : trendRange === '6m' ? Date.now() - 180 * 86400000 : trendRange === '1y' ? Date.now() - 365 * 86400000 : null;
+  const dataPoints = (dashboard?.inspections || []).filter((item) => !trendCutoff || new Date(item.date).getTime() >= trendCutoff)
+    .slice().reverse().map((item, index, rows) => ({ ...item, formattedDate: new Date(item.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }), scoreDiff: index ? (item.overallHealth ?? 0) - (rows[index - 1].overallHealth ?? 0) : null }));
+  const trendsResult = { dataPoints, vehicle: car };
+  const tips = dashboard?.tips || [];
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     if (currentVehicleId) {
-      dataStore.markAllAlertsRead(currentVehicleId);
-      Alert.alert('Updated', 'All notifications marked as read.');
+      try {
+        await markAllRead();
+        Alert.alert('Updated', 'All notifications marked as read.');
+      } catch (readError) {
+        Alert.alert('Error', readError.message || 'Could not mark notifications read.');
+      }
     }
   };
 
@@ -118,7 +113,13 @@ export default function MyVehicleScreen({ navigation }) {
       />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {car && dashboard ? (
+        {loading ? (
+          <View style={styles.emptyAlertsBox}><Text style={styles.emptyTitle}>Loading vehicle data…</Text></View>
+        ) : error ? (
+          <View style={styles.emptyAlertsBox}><Text style={styles.emptyTitle}>Could not load vehicle data</Text><Text style={styles.emptySub}>{error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyTitle}>Retry</Text></TouchableOpacity></View>
+        ) : !vehicles.length ? (
+          <View style={styles.emptyAlertsBox}><Text style={styles.emptyTitle}>No vehicle registered yet</Text><Text style={styles.emptySub}>A mechanic can link a vehicle to your customer account.</Text></View>
+        ) : car && dashboard ? (
           <>
             {/* 1. Vehicle Identity Card */}
             <View style={styles.identityCard}>
@@ -127,7 +128,7 @@ export default function MyVehicleScreen({ navigation }) {
                   <Text style={styles.regBadgeText}>{car.regNumber}</Text>
                 </View>
                 <View style={styles.fuelBadge}>
-                  <Text style={styles.fuelBadgeText}>{car.fuelType || 'Petrol'}</Text>
+                  <Text style={styles.fuelBadgeText}>{car.fuelType || 'Fuel not recorded'}</Text>
                 </View>
               </View>
 
@@ -428,7 +429,7 @@ export default function MyVehicleScreen({ navigation }) {
                         alt.severity === 'CRITICAL' && styles.alertCardCritical,
                         !alt.read && styles.alertCardUnread,
                       ]}
-                      onPress={() => dataStore.markAlertRead(alt.id)}
+                      onPress={() => alt.isNotification && markRead(alt.id).catch((readError) => Alert.alert('Error', readError.message || 'Could not mark notification read.'))}
                       activeOpacity={0.8}
                     >
                       <View style={styles.alertTopRow}>

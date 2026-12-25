@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,8 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { dataStore } from '../../services/dataStore';
+import { useOwnerData } from '../../hooks/useOwnerData';
 import { AppIcon, Header, IconButton } from '../../components/ui';
 
 const RANGE_OPTIONS = [
@@ -22,26 +21,15 @@ const RANGE_OPTIONS = [
 ];
 
 export default function HealthTrendsScreen() {
-  const { user, selectedVehicleId, switchVehicle } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, vehicle: car, snapshot, loading, error, refresh } = useOwnerData();
   const [range, setRange] = useState('all');
-  const [, setRefreshKey] = useState(0);
 
   // Selected session detail modal
   const [selectedSession, setSelectedSession] = useState(null);
 
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const trendsResult = currentVehicleId
-    ? dataStore.getOwnerVehicleTrends(currentVehicleId, range)
-    : { dataPoints: [], vehicle: null };
-
-  const car = trendsResult.vehicle;
-  const dataPoints = trendsResult.dataPoints || [];
+  const cutoff = range === '3m' ? Date.now() - 90 * 86400000 : range === '6m' ? Date.now() - 180 * 86400000 : range === '1y' ? Date.now() - 365 * 86400000 : null;
+  const dataPoints = (snapshot?.inspections || []).filter((item) => !cutoff || new Date(item.date).getTime() >= cutoff)
+    .slice().reverse().map((item, index, rows) => ({ ...item, formattedDate: new Date(item.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }), scoreDiff: index ? (item.overallHealth ?? 0) - (rows[index - 1].overallHealth ?? 0) : null }));
 
   // Latest vs Initial progression
   const latestPoint = dataPoints[dataPoints.length - 1] || null;
@@ -55,6 +43,8 @@ export default function HealthTrendsScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={styles.emptySub}>Loading inspection history…</Text> : null}
+        {error ? <View><Text style={styles.emptyTitle}>Could not load inspection history</Text><Text style={styles.emptySub}>{error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.emptyTitle}>Retry</Text></TouchableOpacity></View> : null}
         {/* Header */}
         <Header eyebrow="VEHICLE HEALTH" title="Health trends" subtitle={`Inspection progress over time for ${car?.regNumber || 'your vehicle'}.`} />
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,8 @@ import {
   Alert,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { dataStore, calculateServiceTotals } from '../../services/dataStore';
+import { addServiceRecord } from '../../services/supabaseData';
+import { useMechanicData } from '../../hooks/useMechanicData';
 import { useAuth } from '../../context/AuthContext';
 import { AppIcon } from '../../components/ui';
 
@@ -29,7 +30,7 @@ export default function AddServiceScreen({ route, navigation }) {
   const initialVehicleId = route?.params?.vehicleId;
   const correctedFromId = route?.params?.correctedFromId;
 
-  const [vehicles, setVehicles] = useState([]);
+  const { vehicles, loading, error, refresh } = useMechanicData();
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId || '');
   const [serviceDate, setServiceDate] = useState(new Date().toISOString().slice(0, 10));
   const [odometerKm, setOdometerKm] = useState('');
@@ -37,7 +38,7 @@ export default function AddServiceScreen({ route, navigation }) {
   const [component, setComponent] = useState('General');
   const [workPerformed, setWorkPerformed] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [labourCost, setLabourCost] = useState('1200');
+  const [labourCost, setLabourCost] = useState('');
 
   // Next Service Reminders
   const [nextServiceDueDate, setNextServiceDueDate] = useState('');
@@ -47,49 +48,7 @@ export default function AddServiceScreen({ route, navigation }) {
   const [correctionReason, setCorrectionReason] = useState('');
 
   // Itemized Parts
-  const [parts, setParts] = useState([
-    { id: '1', partName: 'Engine Oil 5W-30 (3.5L)', partNumber: 'OIL-SYN-5W30', quantity: '1', unitCost: '2200' },
-    { id: '2', partName: 'Oil Filter Cartridge', partNumber: 'FLT-091', quantity: '1', unitCost: '350' },
-  ]);
-
-  useEffect(() => {
-    const list = dataStore.getVehicles();
-    setVehicles(list);
-    if (!selectedVehicleId && list.length > 0) {
-      setSelectedVehicleId(list[0].id);
-      setOdometerKm(String(list[0].odometerKm || ''));
-    } else if (selectedVehicleId) {
-      const v = list.find((x) => x.id === selectedVehicleId);
-      if (v) setOdometerKm(String(v.odometerKm || ''));
-    }
-  }, [selectedVehicleId]);
-
-  // If correcting an existing record, pre-fill its data
-  useEffect(() => {
-    if (correctedFromId) {
-      const orig = dataStore.getServiceById(correctedFromId);
-      if (orig) {
-        setSelectedVehicleId(orig.vehicleId);
-        setServiceType(orig.serviceType);
-        setComponent(orig.component);
-        setWorkPerformed(orig.workPerformed);
-        setRemarks(orig.remarks || '');
-        setLabourCost(String(orig.labourCost || 0));
-        setOdometerKm(String(orig.odometerKm || ''));
-        if (orig.parts && orig.parts.length > 0) {
-          setParts(
-            orig.parts.map((p, i) => ({
-              id: String(i + 1),
-              partName: p.partName,
-              partNumber: p.partNumber || '',
-              quantity: String(p.quantity),
-              unitCost: String(p.unitCost),
-            }))
-          );
-        }
-      }
-    }
-  }, [correctedFromId]);
+  const [parts, setParts] = useState([]);
 
   // Handle Parts Array Manipulation
   const handleAddPart = () => {
@@ -114,15 +73,24 @@ export default function AddServiceScreen({ route, navigation }) {
   };
 
   // Real-time calculation
-  const calculatedTotals = calculateServiceTotals(parts, labourCost);
+  const partsCost = parts.reduce((sum, part) => sum + (Number(part.quantity) || 0) * (Number(part.unitCost) || 0), 0);
+  const calculatedTotals = { partsCost, labourCost: Number(labourCost) || 0, totalCost: partsCost + (Number(labourCost) || 0) };
 
   // Submission handler
-  const handleSave = (status = 'FINALIZED') => {
+  const handleSave = async (status = 'FINALIZED') => {
     if (!selectedVehicleId) {
       Alert.alert('Vehicle Required', 'Please select a vehicle.');
       return;
     }
 
+    if (status === 'DRAFT') {
+      Alert.alert('Draft unavailable', 'The current service_records schema has no draft status. Finalize the service to save it.');
+      return;
+    }
+    if (correctedFromId) {
+      Alert.alert('Correction unavailable', 'The current service_records schema has no correction link or audit fields.');
+      return;
+    }
     if (status === 'FINALIZED') {
       if (!serviceType.trim() || !workPerformed.trim()) {
         Alert.alert('Missing Info', 'Service type and work performed details are required to finalize.');
@@ -135,6 +103,7 @@ export default function AddServiceScreen({ route, navigation }) {
     }
 
     try {
+      if (!user?.id) throw new Error('Sign in again before saving a service record.');
       const servicePayload = {
         vehicleId: selectedVehicleId,
         serviceDate,
@@ -144,8 +113,8 @@ export default function AddServiceScreen({ route, navigation }) {
         workPerformed: workPerformed.trim() || 'Draft service record',
         remarks: remarks.trim(),
         labourCost: Number(labourCost) || 0,
-        parts: parts.map((p) => ({
-          partName: p.partName.trim() || 'Miscellaneous Part',
+        parts: parts.filter((p) => p.partName.trim()).map((p) => ({
+          partName: p.partName.trim(),
           partNumber: p.partNumber.trim() || null,
           quantity: Number(p.quantity) || 1,
           unitCost: Number(p.unitCost) || 0,
@@ -154,43 +123,26 @@ export default function AddServiceScreen({ route, navigation }) {
         nextServiceDueOdometerKm: nextServiceDueOdo ? parseInt(nextServiceDueOdo, 10) : null,
       };
 
-      const actor = {
-        id: user?.mechanicId || '1001',
-        name: user?.name || 'Mechanic',
-      };
-
-      if (status === 'DRAFT') {
-        const draft = dataStore.saveServiceDraft(servicePayload, actor);
-        Alert.alert('Draft Saved', `Service draft #${draft.id} saved successfully.`, [
-          {
-            text: 'Go to Profile',
-            onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId }),
-          },
-        ]);
-      } else if (correctedFromId) {
-        dataStore.correctService(
-          correctedFromId,
-          {
-            reason: correctionReason,
-            updates: servicePayload,
-          },
-          actor
-        );
-        Alert.alert('Correction Finalized', 'Service record corrected with full audit logging.', [
-          {
-            text: 'View Profile',
-            onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId }),
-          },
-        ]);
-      } else {
-        dataStore.finalizeService(servicePayload, actor);
-        Alert.alert('Service Finalized', 'Official service entry recorded into vehicle passport.', [
-          {
-            text: 'View Vehicle Profile',
-            onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId }),
-          },
-        ]);
-      }
+      await addServiceRecord({
+        vehicleId: selectedVehicleId,
+        mechanicId: user.id,
+        serviceDate,
+        items: [{
+          serviceType: servicePayload.serviceType,
+          component: servicePayload.component,
+          workPerformed: servicePayload.workPerformed,
+          remarks: servicePayload.remarks,
+          odometerKm: servicePayload.odometerKm,
+          labourCost: servicePayload.labourCost,
+          parts: servicePayload.parts,
+          nextServiceDueDate: servicePayload.nextServiceDueDate,
+          nextServiceDueOdometerKm: servicePayload.nextServiceDueOdometerKm,
+        }],
+        totalCost: calculatedTotals.totalCost,
+      });
+      Alert.alert('Service Finalized', 'Service record saved to the vehicle history.', [
+        { text: 'View Vehicle Profile', onPress: () => navigation.navigate('VehicleProfile', { vehicleId: selectedVehicleId }) },
+      ]);
     } catch (err) {
       Alert.alert('Error', err.message);
     }
@@ -220,6 +172,8 @@ export default function AddServiceScreen({ route, navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
+        {loading ? <Text style={{ color: colors.textMuted }}>Loading vehicle registry…</Text> : null}
+        {error ? <TouchableOpacity onPress={refresh}><Text style={{ color: colors.danger }}>{error} · Retry</Text></TouchableOpacity> : null}
         {correctedFromId && (
           <View style={styles.correctionNotice}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><AppIcon name="alert-outline" size={17} color={colors.warning} /><Text style={styles.correctionNoticeTitle}>Correction Mode</Text></View>

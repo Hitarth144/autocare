@@ -1,83 +1,87 @@
-import React from 'react';
-import { approvedScoringRules } from '../../services/mockData';
-import { Sliders, Scale } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Sliders } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
 const RulesConfig = () => {
+  const [rules, setRules] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const loadRules = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData?.session?.access_token) throw new Error('Your session has expired.');
+        const response = await fetch(`${API_BASE}/api/super-admin/scoring-rules`, {
+          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        });
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok || !json.success) throw new Error(json.message || 'Failed to load scoring rules.');
+        setRules(json.rules || []);
+      } catch (err) {
+        setError(err.message || 'Failed to load scoring rules.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadRules();
+  }, []);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-amber-500 dark:text-amber-400" />
-            Approved Automotive Scoring Rulesets (v1.0.2)
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Deterministic parameter weights, acceptable thresholds, and critical hazard limits. No arbitrary numbers.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-xs">
-          <span className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-bold font-mono">
-            Active Engine: Rule-Based v1.0.2
-          </span>
-        </div>
+      <div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <Sliders className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+          Scoring Rules
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Deterministic vehicle health scoring configuration.</p>
       </div>
 
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs space-y-2 shadow-sm dark:shadow-none">
-        <h4 className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-          <Scale className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-          Mathematical Calculation Formulation:
-        </h4>
-        <p className="text-slate-700 dark:text-slate-400 font-mono bg-slate-50 dark:bg-slate-950 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
-          Component Health = Σ(parameter_weight × parameter_score) / Σ(parameter_weights)
-        </p>
-        <p className="text-slate-500 dark:text-slate-400 leading-relaxed text-[11px]">
-          * Uninspected parameters are excluded from the denominator. If insufficient mandatory parameters are inspected,
-          the component is flagged as <strong>"NOT INSPECTED"</strong> and is <strong>never assumed as 100%</strong>.
-        </p>
-      </div>
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+          {error}
+        </div>
+      )}
 
-      <div className="space-y-4">
-        {approvedScoringRules.map((rule, idx) => (
-          <div key={idx} className="p-5 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{rule.component}</h3>
-                <span className="text-xs text-sky-700 dark:text-sky-400 font-mono font-semibold bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-500/20">
-                  Global Weight: {Math.round(rule.weight * 100)}%
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-950/80 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="py-2.5 px-3">Inspection Parameter</th>
-                    <th className="py-2.5 px-3">Unit</th>
-                    <th className="py-2.5 px-3 text-emerald-600 dark:text-emerald-400">Acceptable Range</th>
-                    <th className="py-2.5 px-3 text-amber-600 dark:text-amber-400">Warning Range</th>
-                    <th className="py-2.5 px-3 text-rose-600 dark:text-rose-400">Critical Condition (Alert)</th>
-                    <th className="py-2.5 px-3 text-right">Param Weight</th>
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden shadow-sm dark:shadow-none">
+        {loading ? (
+          <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">Loading scoring rules...</div>
+        ) : rules.length === 0 ? (
+          <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">No scoring rules configured.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="px-4 py-3">Rule</th>
+                  <th className="px-4 py-3">Value</th>
+                  <th className="px-4 py-3">Description</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                {rules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td className="px-4 py-3 font-mono text-slate-900 dark:text-slate-100">{rule.rule_key}</td>
+                    <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-300">{rule.rule_value}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{rule.description || '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className={rule.is_active
+                        ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'}>
+                        {rule.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
-                  {rule.parameters.map((p, pIdx) => (
-                    <tr key={pIdx}>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-200">{p.name}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">{p.unit}</td>
-                      <td className="py-2.5 px-3 text-emerald-700 dark:text-emerald-300">{p.acceptable}</td>
-                      <td className="py-2.5 px-3 text-amber-700 dark:text-amber-300">{p.warning}</td>
-                      <td className="py-2.5 px-3 text-rose-700 dark:text-rose-300 font-semibold">{p.critical}</td>
-                      <td className="py-2.5 px-3 font-mono text-right text-slate-500 dark:text-slate-400">
-                        {Math.round(p.weight * 100)}%
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

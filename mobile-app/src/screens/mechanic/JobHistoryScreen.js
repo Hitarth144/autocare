@@ -1,32 +1,30 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { dataStore } from '../../services/dataStore';
+import { useMechanicData } from '../../hooks/useMechanicData';
 import JobStatusBadge from '../../components/JobStatusBadge';
 
 export default function JobHistoryScreen({ navigation }) {
   const { user } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const mechanicId = user?.mechanicId || user?.code || '1001';
+  const mechanicId = user?.id?.slice(0, 8) || '';
   const [filter, setFilter] = useState('ALL'); // ALL, IN_PROGRESS, COMPLETED, DRAFTS
-  const [, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  const assignedJobs = dataStore.getMechanicJobs(mechanicId, { filter: 'ALL' });
+  const { vehicles, inspections, loading, error, refresh } = useMechanicData();
+  const vehicleById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
+  const assignedJobs = inspections.map((row) => {
+    const vehicle = vehicleById.get(row.vehicleId);
+    return { id: row.vehicleId, inspectionId: row.id, regNumber: vehicle?.regNumber || 'Vehicle', manufacturer: vehicle?.manufacturer, model: vehicle?.model, year: vehicle?.year, jobStatus: row.status === 'approved' ? 'COMPLETED' : 'IN_PROGRESS', hasDraftInsp: row.status === 'draft', hasDraftService: false, workDescription: row.summary || 'Inspection record', assignedDate: row.date, latestHealthScore: row.overallHealth };
+  });
 
   const filteredJobs = assignedJobs.filter((job) => {
     const status = (job.jobStatus || 'WAITING').toUpperCase();
@@ -66,6 +64,8 @@ export default function JobHistoryScreen({ navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {loading ? <Text style={styles.subtitle}>Loading inspection history…</Text> : null}
+        {error ? <View><Text style={styles.subtitle}>{error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.title}>Retry</Text></TouchableOpacity></View> : null}
         {filteredJobs.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>📜</Text>
@@ -91,22 +91,22 @@ export default function JobHistoryScreen({ navigation }) {
                 </View>
 
                 <Text style={styles.vehicleName}>
-                  {job.manufacturer} {job.model} ({job.year || '2022'})
+                  {job.manufacturer} {job.model}{job.year ? ` (${job.year})` : ''}
                 </Text>
 
                 <Text style={styles.ownerText}>
-                  👤 Owner: <Text style={styles.ownerBold}>{job.ownerName || 'Customer'}</Text>
+                  {job.ownerName ? <>Owner: <Text style={styles.ownerBold}>{job.ownerName}</Text></> : null}
                 </Text>
 
                 <View style={styles.infoBox}>
                   <Text style={styles.infoLabel}>ASSIGNED WORK</Text>
                   <Text style={styles.infoText} numberOfLines={2}>
-                    "{job.workDescription || 'Multi-point inspection and health check'}"
+                    "{job.workDescription}"
                   </Text>
                 </View>
 
                 <View style={styles.metaRow}>
-                  <Text style={styles.metaText}>📅 Date: {job.assignedDate || 'Today'}</Text>
+                  <Text style={styles.metaText}>📅 Date: {job.assignedDate ? new Date(job.assignedDate).toLocaleDateString() : '—'}</Text>
                   {job.latestHealthScore ? (
                     <Text style={styles.healthScoreText}>
                       Score: <Text style={{ color: colors.successText, fontWeight: '900' }}>{job.latestHealthScore}/100</Text>
@@ -130,7 +130,7 @@ export default function JobHistoryScreen({ navigation }) {
                       isCompleted ? styles.completedBtn : styles.activeWorkflowBtn,
                     ]}
                     activeOpacity={0.8}
-                    onPress={() => navigation.navigate('JobWorkflow', { vehicleId: job.id })}
+                    onPress={() => navigation.navigate('JobWorkflow', { vehicleId: job.id, draftId: job.inspectionId })}
                   >
                     <Text
                       style={[

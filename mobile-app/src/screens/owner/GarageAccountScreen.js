@@ -7,20 +7,20 @@ import {
   TextInput,
   Switch,
   StyleSheet,
-  SafeAreaView,
   Alert,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeSegmentedCard } from '../../components/ThemeToggle';
-import { dataStore } from '../../services/dataStore';
+import { useOwnerData } from '../../hooks/useOwnerData';
 
 export default function GarageAccountScreen() {
-  const { user, selectedVehicleId, switchVehicle, updateProfile, logout } = useAuth();
+  const { user, updateProfile, logout } = useAuth();
+  const { vehicles, currentVehicleId, switchVehicle, vehicle: activeCar, loading, error, refresh } = useOwnerData();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [, setRefreshKey] = useState(0);
 
   // Form State
   const [profileForm, setProfileForm] = useState({
@@ -40,11 +40,6 @@ export default function GarageAccountScreen() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    const unsub = dataStore.subscribe(() => setRefreshKey((k) => k + 1));
-    return unsub;
-  }, []);
-
-  useEffect(() => {
     if (user) {
       setProfileForm({
         name: user.name || '',
@@ -57,11 +52,7 @@ export default function GarageAccountScreen() {
     }
   }, [user]);
 
-  const vehicles = user?.phone ? dataStore.getOwnerVehicles(user.phone) : [];
-  const currentVehicleId = selectedVehicleId || (vehicles[0]?.id ?? null);
-  const activeCar = currentVehicleId ? dataStore.getVehicleById(currentVehicleId) : null;
-
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     if (!profileForm.name.trim()) {
       Alert.alert('Required', 'Please enter your full name.');
       return;
@@ -69,13 +60,8 @@ export default function GarageAccountScreen() {
 
     setIsSaving(true);
     try {
-      updateProfile({
-        name: profileForm.name.trim(),
-        email: profileForm.email.trim(),
-        address: profileForm.address.trim(),
-        notificationPreferences: notificationPrefs,
-      });
-      Alert.alert('Profile Saved', 'Your profile details and preferences have been updated.');
+      await updateProfile({ name: profileForm.name.trim() });
+      Alert.alert('Profile Saved', 'Your full name has been updated. Email, address, and notification preferences are not stored by the current database schema.');
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to update profile.');
     } finally {
@@ -93,6 +79,8 @@ export default function GarageAccountScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
+      {loading ? <Text style={{ color: colors.textMuted, textAlign: 'center', padding: 10 }}>Loading vehicle data…</Text> : null}
+      {error ? <TouchableOpacity onPress={refresh}><Text style={{ color: colors.danger, textAlign: 'center', padding: 10 }}>{error} · Retry</Text></TouchableOpacity> : null}
 
       {/* Screen Header */}
       <View style={styles.header}>
@@ -112,7 +100,7 @@ export default function GarageAccountScreen() {
             </View>
           </View>
           <Text style={styles.sectionSubtitle}>
-            Vehicles registered to your mobile number ({user?.phone}).
+            Vehicles linked to your account ({user?.email || 'email unavailable'}).
           </Text>
 
           <View style={styles.vehiclesList}>
@@ -151,7 +139,7 @@ export default function GarageAccountScreen() {
                       ⏱ {v.odometerKm ? `${v.odometerKm.toLocaleString()} km` : 'N/A'}
                     </Text>
                     <Text style={styles.garageMetaText}>
-                      {v.fuelType || 'Petrol'} • {v.year}
+                      Year {v.year ?? 'not recorded'}
                     </Text>
                     <Text
                       style={[
@@ -211,7 +199,7 @@ export default function GarageAccountScreen() {
               </View>
               <View style={styles.specRow}>
                 <Text style={styles.specKey}>Fuel Type:</Text>
-                <Text style={styles.specVal}>{activeCar.fuelType || 'Petrol'}</Text>
+                <Text style={styles.specVal}>Not stored</Text>
               </View>
               <View style={styles.specRow}>
                 <Text style={styles.specKey}>Recorded Odometer:</Text>
@@ -229,7 +217,7 @@ export default function GarageAccountScreen() {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Customer Profile</Text>
           <Text style={styles.sectionSubtitle}>
-            Your registered contact details with the workshop.
+            Your full name is stored in your profile. Email and address are managed by account/workshop systems and are not editable here.
           </Text>
 
           <View style={styles.formGroup}>
@@ -246,7 +234,7 @@ export default function GarageAccountScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.inputLabel}>Mobile Phone (Login Identifier)</Text>
             <View style={styles.readOnlyInput}>
-              <Text style={styles.readOnlyText}>{user?.phone || '9876543210'}</Text>
+              <Text style={styles.readOnlyText}>{user?.phone || 'Not recorded in profile'}</Text>
               <Text style={styles.lockedBadge}>LOCKED</Text>
             </View>
           </View>
@@ -256,6 +244,7 @@ export default function GarageAccountScreen() {
             <TextInput
               style={styles.textInput}
               value={profileForm.email}
+              editable={false}
               onChangeText={(t) => setProfileForm((p) => ({ ...p, email: t }))}
               placeholder="your.email@example.com"
               placeholderTextColor={colors.textMuted}
@@ -269,6 +258,7 @@ export default function GarageAccountScreen() {
             <TextInput
               style={[styles.textInput, { height: 64, textAlignVertical: 'top' }]}
               value={profileForm.address}
+              editable={false}
               onChangeText={(t) => setProfileForm((p) => ({ ...p, address: t }))}
               placeholder="City, State, Area"
               placeholderTextColor={colors.textMuted}
@@ -283,7 +273,7 @@ export default function GarageAccountScreen() {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Notification Preferences</Text>
           <Text style={styles.sectionSubtitle}>
-            Control which automated vehicle advisories you receive.
+            Notification preferences are not stored by the current database schema.
           </Text>
 
           <View style={styles.prefRow}>
@@ -294,6 +284,7 @@ export default function GarageAccountScreen() {
               </Text>
             </View>
             <Switch
+              disabled
               value={notificationPrefs.criticalAlerts}
               onValueChange={() => handleTogglePref('criticalAlerts')}
               trackColor={{ false: colors.switchTrackOff, true: colors.primary }}
@@ -309,6 +300,7 @@ export default function GarageAccountScreen() {
               </Text>
             </View>
             <Switch
+              disabled
               value={notificationPrefs.serviceReminders}
               onValueChange={() => handleTogglePref('serviceReminders')}
               trackColor={{ false: colors.switchTrackOff, true: colors.primary }}
@@ -324,6 +316,7 @@ export default function GarageAccountScreen() {
               </Text>
             </View>
             <Switch
+              disabled
               value={notificationPrefs.inspectionReports}
               onValueChange={() => handleTogglePref('inspectionReports')}
               trackColor={{ false: colors.switchTrackOff, true: colors.primary }}
@@ -338,7 +331,7 @@ export default function GarageAccountScreen() {
             activeOpacity={0.8}
           >
             <Text style={styles.saveProfileBtnText}>
-              {isSaving ? 'Saving Changes...' : 'Save Profile & Preferences'}
+              {isSaving ? 'Saving Changes...' : 'Save Full Name'}
             </Text>
           </TouchableOpacity>
         </View>

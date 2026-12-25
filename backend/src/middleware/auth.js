@@ -17,11 +17,14 @@ export async function authenticate(req, res, next) {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('id,role,full_name,email')
+      .select('id,role,full_name,email,is_active')
       .eq('id', data.user.id)
       .maybeSingle();
     if (profileError || !profile) {
       return res.status(403).json({ success: false, message: 'Profile is unavailable.' });
+    }
+    if (profile.is_active === false) {
+      return res.status(403).json({ success: false, message: 'This account is disabled.' });
     }
 
     req.user = profile;
