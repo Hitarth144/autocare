@@ -51,6 +51,7 @@ function MainApp() {
   const [ownerTab, setOwnerTab] = useState('MyVehicle'); // MyVehicle, Passport, Account
   const [mechanicScreen, setMechanicScreen] = useState('TodaysJobs'); // TodaysJobs, JobDetail, JobWorkflow, JobHistory, MechanicProfile, etc.
   const [mechanicScreenParams, setMechanicScreenParams] = useState({});
+  const [vehiclePhotos, setVehiclePhotos] = useState({});
 
   if (authLoading && !user) {
     return <View style={[styles.appContainer, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
@@ -76,7 +77,19 @@ function MainApp() {
 
     const navProps = {
       navigate: (screen, params = {}) => {
-        setMechanicScreenParams(params);
+        const vehicleId = params.vehicleId;
+        const existingPhotos = vehicleId ? vehiclePhotos[vehicleId] : null;
+        const mergedParams = screen === 'VehiclePhotoCapture' && existingPhotos
+          ? { ...params, capturedPhotos: existingPhotos }
+          : screen === 'InspectionWizard' && vehicleId && existingPhotos
+            ? { ...params, capturedPhotos: params.capturedPhotos || existingPhotos }
+            : params;
+        if (screen === 'VehiclePhotoCapture' && vehicleId) {
+          mergedParams.onPhotosChange = (id, photos) => {
+            setVehiclePhotos((prev) => ({ ...prev, [id]: photos }));
+          };
+        }
+        setMechanicScreenParams(mergedParams);
         setMechanicScreen(screen);
       },
       goBack: () => {

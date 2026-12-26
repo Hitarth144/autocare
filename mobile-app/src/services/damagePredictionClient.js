@@ -1,11 +1,36 @@
 import { fetch as expoFetch } from 'expo/fetch';
-import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { invalidateBackendConnection, resolveApiBaseUrl } from './backendConnection';
 import { supabase } from '../lib/supabase';
 
 function errorResult(message) {
   return { status: 'error', label: null, confidence: null, error: message };
+}
+
+export function formatDamageLabel(label) {
+  if (typeof label !== 'string' || !label.trim()) return null;
+  return label
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+export function formatDamageConfidence(confidence) {
+  if (confidence === null || confidence === undefined || confidence === '') return null;
+  const value = Number(confidence);
+  if (!Number.isFinite(value)) return null;
+  const percent = value >= 0 && value <= 1 ? value * 100 : value;
+  return `${Math.round(Math.max(0, Math.min(100, percent)))}%`;
+}
+
+export function formatDamageResult(label, confidence) {
+  const formattedLabel = formatDamageLabel(label);
+  if (!formattedLabel) return null;
+  const confidenceText = formatDamageConfidence(confidence);
+  const suffix = confidenceText ? ` - ${confidenceText} confidence` : '';
+  return label === 'normal'
+    ? `No Damage${suffix}`
+    : `${formattedLabel} detected${suffix}`;
 }
 
 export async function classifyDamagePhoto(photoUri) {
@@ -19,9 +44,11 @@ export async function classifyDamagePhoto(photoUri) {
       if (!localResponse.ok) return errorResult('Photo could not be read.');
       formData.append('photo', await localResponse.blob(), 'photo.jpg');
     } else {
-      const file = new File(photoUri);
-      if (!file.exists || file.size === 0) return errorResult('Photo could not be read.');
-      formData.append('photo', file);
+      formData.append('photo', {
+        uri: photoUri,
+        name: 'photo.jpg',
+        type: 'image/jpeg',
+      });
     }
   } catch (error) {
     return errorResult(error.message || 'Photo could not be read.');
@@ -53,7 +80,7 @@ export async function classifyDamagePhoto(photoUri) {
   }
 
   const data = await response.json().catch(() => null);
-  if (!response.ok || typeof data?.label !== 'string') {
+  if (!response.ok || typeof data?.label !== 'string' || !Number.isFinite(Number(data?.confidence))) {
     return errorResult(data?.error || data?.message || `Server returned ${response.status}.`);
   }
   return { status: 'done', label: data.label, confidence: data.confidence };

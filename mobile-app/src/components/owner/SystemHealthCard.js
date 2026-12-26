@@ -3,15 +3,21 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Icon, { getSystemIconName } from '../ui/Icon';
 import { tokens } from '../../theme/tokens';
 
-export default function SystemHealthCard({ name, data, onPress }) {
-  const inspected = Boolean(data?.inspected);
-  const condition = (data?.condition || (data?.score >= 75 ? 'good' : data?.score >= 45 ? 'warning' : 'critical')).toLowerCase();
+export default function SystemHealthCard({ name, data, component, onPress }) {
+  const resolvedData = data || component || {};
+  const resolvedName = name || resolvedData.name || resolvedData.component || 'Unknown system';
+  const inspectedResolved = Boolean(resolvedData.inspected);
+  const condition = String(
+    resolvedData.condition ||
+    resolvedData.status ||
+    (resolvedData.score >= 75 ? 'good' : resolvedData.score >= 45 ? 'warning' : 'critical')
+  ).toLowerCase().replace(/[_-]+/g, '');
 
   let statusLabel = 'Not inspected';
   let chipBg = tokens.colors.surfaceMuted;
   let chipColor = tokens.colors.textSecondary;
 
-  if (inspected) {
+  if (inspectedResolved) {
     if (condition === 'good') {
       statusLabel = 'Good';
       chipBg = tokens.colors.goodTint;
@@ -30,10 +36,10 @@ export default function SystemHealthCard({ name, data, onPress }) {
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.iconTile}>
-        <Icon name={getSystemIconName(name)} size={20} color={tokens.colors.textSecondary} />
+        <Icon name={getSystemIconName(resolvedName)} size={20} color={tokens.colors.textSecondary} />
       </View>
       <View style={styles.nameWrap}>
-        <Text style={styles.name} numberOfLines={1}>{name}</Text>
+        <Text style={styles.name} numberOfLines={1}>{resolvedName}</Text>
       </View>
       <View style={[styles.chip, { backgroundColor: chipBg }]}>
         <Text style={[styles.chipText, { color: chipColor }]}>{statusLabel}</Text>

@@ -16,6 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { useMechanicData } from '../../hooks/useMechanicData';
 import { saveInspection } from '../../services/supabaseData';
+import { formatDamageResult } from '../../services/damagePredictionClient';
 
 const COMPONENTS_LIST = [
   { id: 'ENGINE', name: 'Engine', label: 'Engine', icon: '⚙️' },
@@ -425,7 +426,9 @@ export default function InspectionWizardScreen({ route, navigation }) {
                     <View key={p.uri} style={{ marginRight: 8, alignItems: 'center' }}>
                       <Image source={{ uri: p.uri }} style={{ width: 70, height: 70, borderRadius: 8 }} />
                       <Text style={{ color: colors.textMuted, fontSize: 9, marginTop: 2 }}>
-                        {p.status === 'done' ? p.label?.replace('_', ' ') : p.angle}
+                        {p.status === 'done'
+                          ? formatDamageResult(p.label, p.confidence)
+                          : p.angle}
                       </Text>
                     </View>
                   ))}

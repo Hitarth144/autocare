@@ -75,8 +75,11 @@ export async function predictDamageWithToken({ uri }) {
     throw new Error(json.message || `Damage prediction failed (HTTP ${response.status}).`);
   }
 
-  const predictedClass = json.label || json.predicted_class || json.class || json.prediction || 'normal';
-  const damageConfidence = Number(json.confidence ?? json.damage_confidence ?? 0);
+  const predictedClass = json.label || json.predicted_class || json.class || json.prediction;
+  const damageConfidence = Number(json.confidence ?? json.damage_confidence);
+  if (!predictedClass || !Number.isFinite(damageConfidence)) {
+    throw new Error(json.message || 'Damage prediction response did not include a class and confidence.');
+  }
 
   return {
     ok: true,

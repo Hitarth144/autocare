@@ -8,6 +8,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { colors } from '../../theme/colors';
+import { formatDamageConfidence, formatDamageLabel, formatDamageResult } from '../../services/damagePredictionClient';
 
 const CONDITIONS = ['good', 'warning', 'critical', 'unclear'];
 const DAMAGE_CLASSES = ['crack', 'dent', 'glass_shatter', 'lamp_broken', 'normal', 'scratch', 'tire_flat'];
@@ -16,10 +17,6 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
   const initialData = aiResult?.data || {};
   const confidence = aiResult?.confidence || 'low';
   const isMock = Boolean(aiResult?.isMock);
-  const asPercent = (value) => {
-    const number = Number(value) || 0;
-    return Math.round(number <= 1 ? number * 100 : number);
-  };
 
   const [registrationNumber, setRegistrationNumber] = useState(
     initialData.registration_number || '',
@@ -192,17 +189,23 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
           <Text style={styles.label}>Detected Vehicle Damage</Text>
           {!!initialData.summary && <Text style={styles.damageHint}>{initialData.summary}</Text>}
           {initialData.topConfidence !== undefined && (
-            <Text style={styles.damageHint}>Top confidence: {asPercent(initialData.topConfidence)}%</Text>
+            <Text style={styles.damageHint}>
+              {formatDamageConfidence(initialData.topConfidence)
+                ? `Top confidence: ${formatDamageConfidence(initialData.topConfidence)}`
+                : null}
+            </Text>
           )}
           {Array.isArray(initialData.predictions) && initialData.predictions.length > 0 ? (
             initialData.predictions.map((prediction, index) => (
               <View key={`${prediction.class}-${index}`} style={styles.damageRow}>
                 <View style={styles.damageCopy}>
                   <Text style={styles.damageClass}>
-                    {String(prediction.class || 'Damage').replace(/[_-]+/g, ' ')}
+                    {formatDamageLabel(prediction.class)}
                   </Text>
                   <Text style={styles.damageConfidence}>
-                    {asPercent(prediction.confidence)}% confidence
+                    {formatDamageConfidence(prediction.confidence)
+                      ? `${formatDamageConfidence(prediction.confidence)} confidence`
+                      : null}
                   </Text>
                 </View>
                 <Text style={styles.damageBox}>
@@ -212,7 +215,10 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
               </View>
             ))
           ) : (
-            <Text style={styles.emptyDamage}>No damage was detected. Verify the photo before confirming.</Text>
+            <Text style={styles.emptyDamage}>
+              {formatDamageResult('normal', initialData.damage_confidence)}
+              {' - Verify the photo before confirming.'}
+            </Text>
           )}
           <Text style={styles.damageHint}>Please verify all detections before confirming.</Text>
         </View>
@@ -221,7 +227,10 @@ export default function ReviewScreen({ task, component, aiResult, imagePath, onC
       {task === 'damage' && (
         <View style={styles.field}>
           <Text style={styles.label}>
-            AI Prediction: {initialData.predicted_class || '—'} ({Math.round((initialData.damage_confidence ?? 0) * 100)}%)
+            AI Prediction: {formatDamageResult(
+              initialData.predicted_class,
+              initialData.damage_confidence,
+            ) || '—'}
           </Text>
           <Text style={[styles.label, { marginTop: 10 }]}>Confirm or Change Damage Class</Text>
           <View style={styles.chipRow}>

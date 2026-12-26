@@ -6,19 +6,20 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
   Modal,
   Alert,
   Image,
   ActivityIndicator,
+  BackHandler,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useMechanicData } from '../../hooks/useMechanicData';
-import { addServiceRecord, formatSupabaseError, saveInspection } from '../../services/supabaseData';
+import { addServiceRecord, completeJobAndNotify, formatSupabaseError, saveInspection } from '../../services/supabaseData';
 import { pickVehiclePhotos } from '../../services/photoPicker';
-import { classifyDamagePhoto } from '../../services/damagePredictionClient';
+import { classifyDamagePhoto, formatDamageConfidence, formatDamageResult } from '../../services/damagePredictionClient';
 import ConditionSelector from '../../components/ConditionSelector';
 import MeasurementInput from '../../components/MeasurementInput';
 import ProgressBar from '../../components/ProgressBar';
@@ -39,11 +40,16 @@ const ANGLE_SUGGESTIONS = ['Front', 'Rear', 'Left Side', 'Right Side', 'Roof / O
 
 // Human-readable damage message instead of exposing the raw model confidence
 // score on the form (e.g. "Dent detected on Front" instead of "dent (97%)").
-const describeDamage = (label, angle) => {
+const describeDamage = (label, angle, confidence) => {
   const niceLabel = (label || '').replace('_', ' ');
   const capLabel = niceLabel ? niceLabel.charAt(0).toUpperCase() + niceLabel.slice(1) : 'Damage';
-  if (!angle || angle === 'Unspecified') return `${capLabel} detected on this part`;
-  return `${capLabel} detected on the ${angle}`;
+  const baseText = label === 'normal'
+    ? 'No Damage'
+    : (!angle || angle === 'Unspecified'
+      ? `${capLabel} detected on this part`
+      : `${capLabel} detected on the ${angle}`);
+  const confidenceText = formatDamageConfidence(confidence);
+  return confidenceText ? `${baseText} - ${confidenceText} confidence` : baseText;
 };
 
 export default function JobWorkflowScreen({ route, navigation }) {
@@ -51,11 +57,14 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const vehicleId = route?.params?.vehicleId;
+  const readOnly = route?.params?.readOnly === true;
   const { vehicles, loading: vehicleLoading, error: vehicleError, refresh } = useMechanicData(vehicleId);
   const vehicle = vehicles.find((row) => row.id === vehicleId);
 
   // Workflow Steps: 1: Vehicle, 2: Photo & Damage Scan, 3: Inspection, 4: Review, 5: Service, 6: Complete
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(readOnly ? 6 : 1);
+  const [workflowCompleted, setWorkflowCompleted] = useState(readOnly);
+  const [initialSnapshot, setInitialSnapshot] = useState(null);
 
   // ----------------------------------------------------
   // STEP 2: PHOTO & DAMAGE SCAN STATE
@@ -163,6 +172,20 @@ export default function JobWorkflowScreen({ route, navigation }) {
   const [nextServiceDueOdo, setNextServiceDueOdo] = useState('');
   const [serviceTotals, setServiceTotals] = useState({ partsTotal: 0, labourTotal: 0, grandTotal: 0 });
 
+  useEffect(() => {
+    setInitialSnapshot(JSON.stringify({
+      photos,
+      damageChecklist,
+      inspectionState,
+      component,
+      workPerformed,
+      parts,
+      labourCost,
+      nextServiceDueDate,
+      nextServiceDueOdo,
+    }));
+  }, []);
+
   // Update service totals when parts or labor change
   useEffect(() => {
     const partsCost = parts.reduce((sum, part) => sum + (Number(part.quantity) || 0) * (Number(part.unitCost) || 0), 0);
@@ -172,6 +195,67 @@ export default function JobWorkflowScreen({ route, navigation }) {
       grandTotal: partsCost + (Number(labourCost) || 0),
     });
   }, [parts, labourCost]);
+
+  const snapshotWorkflow = () => JSON.stringify({
+    photos,
+    damageChecklist,
+    inspectionState,
+    component,
+    workPerformed,
+    parts,
+    labourCost,
+    nextServiceDueDate,
+    nextServiceDueOdo,
+  });
+
+  const hasUnsavedData = () => initialSnapshot !== null && snapshotWorkflow() !== initialSnapshot;
+
+  const confirmExit = () => {
+    if (workflowCompleted) {
+      navigation.navigate('TodaysJobs');
+      return;
+    }
+    if (!hasUnsavedData()) {
+      navigation.goBack();
+      return;
+    }
+    Alert.alert(
+      'Leave inspection?',
+      'You have unsaved changes. Leave without saving?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.goBack() },
+      ],
+    );
+  };
+
+  const goToPreviousStep = () => {
+    if (readOnly) {
+      navigation.navigate('TodaysJobs');
+      return;
+    }
+    if (workflowCompleted || currentStep === 6) {
+      navigation.navigate('TodaysJobs');
+      return;
+    }
+    if (currentStep === 1) {
+      confirmExit();
+    } else {
+      setCurrentStep((step) => Math.max(1, step - 1));
+    }
+  };
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (readOnly) {
+        navigation.navigate('TodaysJobs');
+        return true;
+      }
+      goToPreviousStep();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [currentStep, workflowCompleted, initialSnapshot, photos, damageChecklist, inspectionState, component, workPerformed, parts, labourCost, nextServiceDueDate, nextServiceDueOdo]);
 
   if (!vehicle) {
     return (
@@ -242,6 +326,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
         damageAssessment: damageChecklist.length ? { predictions: damageChecklist } : null,
       });
       setFinalizedInspection(finalized);
+      setInitialSnapshot(snapshotWorkflow());
       setCurrentStep(4);
     } catch (err) {
       Alert.alert('Inspection Error', formatSupabaseError(err));
@@ -261,8 +346,9 @@ export default function JobWorkflowScreen({ route, navigation }) {
         status: 'draft',
         damageAssessment: damageChecklist.length ? { predictions: damageChecklist } : null,
       });
+      setInitialSnapshot(snapshotWorkflow());
       Alert.alert('Draft Saved', 'Inspection draft saved.', [
-        { text: 'OK', onPress: () => navigation.navigate('InspectionWizard', { vehicleId: vehicle.id, draftId: draft.id }) },
+        { text: 'OK' },
       ]);
     } catch (e) {
       Alert.alert('Save Failed', formatSupabaseError(e));
@@ -303,15 +389,42 @@ export default function JobWorkflowScreen({ route, navigation }) {
         items: [{ serviceType: 'Inspection workflow service', component, workPerformed: workPerformed.trim(), odometerKm: vehicle.odometerKm, labourCost: Number(labourCost) || 0, parts: normalizedParts, nextServiceDueDate: nextServiceDueDate || null, nextServiceDueOdometerKm: nextServiceDueOdo ? Number(nextServiceDueOdo) : null, damageFindings: damageChecklist }],
       });
 
+      if (route?.params?.jobId) {
+        await completeJobAndNotify({
+          jobId: route.params.jobId,
+          vehicleId: vehicle.id,
+          customerId: vehicle.ownerId,
+          healthScore: finalizedInspection?.overallHealth,
+          inspectionId: route?.params?.draftId,
+        });
+      }
       setServiceRecorded(true);
+      setWorkflowCompleted(true);
+      setInitialSnapshot(snapshotWorkflow());
       setCurrentStep(6); // Move to Complete
     } catch (err) {
       Alert.alert('Service Error', err.message || 'Failed to save service.');
     }
   };
 
-  const handleSkipService = () => {
+  const handleSkipService = async () => {
+    try {
+      if (route?.params?.jobId) {
+        await completeJobAndNotify({
+          jobId: route.params.jobId,
+          vehicleId: vehicle.id,
+          customerId: vehicle.ownerId,
+          healthScore: finalizedInspection?.overallHealth,
+          inspectionId: route?.params?.draftId,
+        });
+      }
+    } catch (err) {
+      Alert.alert('Job Completion Error', formatSupabaseError(err));
+      return;
+    }
     setServiceRecorded(false);
+    setWorkflowCompleted(true);
+    setInitialSnapshot(snapshotWorkflow());
     setCurrentStep(6); // Move to Complete
   };
 
@@ -325,8 +438,10 @@ export default function JobWorkflowScreen({ route, navigation }) {
       {/* Workflow Header with Progress Breadcrumbs */}
       <View style={styles.workflowHeader}>
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backTouch} onPress={() => navigation.goBack()}>
-            <Text style={styles.backText}>‹ Exit</Text>
+          <TouchableOpacity style={styles.backTouch} onPress={goToPreviousStep}>
+            <Text style={styles.backText}>
+              {workflowCompleted ? 'Done' : currentStep === 1 ? '‹ Exit' : '‹ Back'}
+            </Text>
           </TouchableOpacity>
           <View style={styles.headerCarInfo}>
             <Text style={styles.headerReg}>{vehicle.regNumber}</Text>
@@ -477,9 +592,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
                   )}
                   {p.status === 'done' && (
                     <Text style={[styles.photoResultDone, p.label !== 'normal' && styles.photoResultDamage]}>
-                      {p.label === 'normal'
-                        ? '✓ No damage'
-                        : `⚠️ ${describeDamage(p.label, p.angle)}`}
+                      {formatDamageResult(p.label, p.confidence)}
                     </Text>
                   )}
                   {p.status === 'pending' && (
@@ -500,7 +613,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 </Text>
                 {damageChecklist.map((f) => (
                   <View key={f.id} style={styles.damageRow}>
-                    <Text style={styles.damageRowText}>{describeDamage(f.label, f.angle)}</Text>
+                    <Text style={styles.damageRowText}>{describeDamage(f.label, f.angle, f.confidence)}</Text>
                   </View>
                 ))}
               </View>
@@ -673,7 +786,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 if (damageChecklist.length > 0) {
                   notes.push(
                     `Detected damage — ${damageChecklist
-                      .map((f) => describeDamage(f.label, f.angle))
+                      .map((f) => describeDamage(f.label, f.angle, f.confidence))
                       .join('; ')}.`
                   );
                 }
@@ -764,7 +877,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
                 {damageChecklist.map((f) => (
                   <View key={f.id} style={styles.damageChecklistRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.damageChecklistLabel}>{describeDamage(f.label, f.angle)}</Text>
+                      <Text style={styles.damageChecklistLabel}>{describeDamage(f.label, f.angle, f.confidence)}</Text>
                     </View>
                     <TouchableOpacity
                       style={[styles.repairToggleBtn, f.repairStatus === 'REPAIRED' && styles.repairToggleBtnDone]}

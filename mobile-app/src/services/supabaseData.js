@@ -41,16 +41,22 @@ export function mapVehicle(row) {
 
 export function mapInspection(row) {
   const items = row.inspection_items || [];
-  const components = items.map((item) => ({
-    ...item,
-    name: COMPONENT_LABELS[toComponentKey(item.component)] || item.component,
-    component: toComponentKey(item.component),
-    condition: item.condition || 'unclear',
-    score: item.score ?? null,
-    issues: Array.isArray(item.issues) ? item.issues : [],
-    readings: item.readings || {},
-    recommendation: item.recommendation || '',
-  }));
+  const components = items.map((item) => {
+    const component = toComponentKey(item.component);
+    const readings = item.readings && typeof item.readings === 'object' ? item.readings : {};
+    const condition = String(item.condition || 'unclear').toLowerCase();
+    return {
+      ...item,
+      name: COMPONENT_LABELS[component] || item.component || 'Unknown system',
+      component,
+      condition,
+      inspected: item.inspected === true || condition !== 'unclear' || Object.keys(readings).length > 0 || item.score != null,
+      score: item.score ?? null,
+      issues: Array.isArray(item.issues) ? item.issues : [],
+      readings,
+      recommendation: item.recommendation || '',
+    };
+  });
   return {
     ...row,
     inspectionId: row.id,
@@ -194,15 +200,8 @@ export async function saveInspection({ inspectionId, jobId, vehicleId, mechanicI
       image_path: item.image_path || item.imagePath || null,
     };
   });
-  if (normalizedItems.some((item) => Object.keys(item.readings || {}).length)) {
-    throw new Error('The current inspection_items schema has no readings field. Review mobile-app/SUPABASE_SCHEMA_PROPOSAL.md before saving measurements.');
-  }
   const missing = INSPECTION_COMPONENTS.filter((component) => !normalizedItems.some((item) => item.component === component));
   if (missing.length) throw new Error(`Inspection must include all eight components. Missing: ${missing.map((key) => COMPONENT_LABELS[key]).join(', ')}.`);
-  const currentSchemaComponents = ['tyre', 'headlight', 'windshield', 'body_panel', 'battery_terminal'];
-  if (normalizedItems.some((item) => !currentSchemaComponents.includes(item.component))) {
-    throw new Error('The current inspection_items constraint supports only five legacy components. Review mobile-app/SUPABASE_SCHEMA_PROPOSAL.md before saving the eight-component inspection.');
-  }
 
   const healthScore = Math.round(normalizedItems.reduce((sum, item) => sum + ({ good: 100, warning: 60, critical: 20, unclear: 0 }[item.condition] || 0), 0) / INSPECTION_COMPONENTS.length);
   const payload = {
@@ -218,10 +217,10 @@ export async function saveInspection({ inspectionId, jobId, vehicleId, mechanicI
     updated_at: new Date().toISOString(),
   };
   const { data: inspection, error } = await supabase.from('inspections').upsert(payload).select().single();
-  if (error) throw error;
-  const rows = normalizedItems.map(({ readings, ...item }) => ({ ...item, inspection_id: inspection.id }));
+  if (error) throw new Error(formatSupabaseError(error));
+  const rows = normalizedItems.map((item) => ({ ...item, inspection_id: inspection.id }));
   const { error: itemError } = await supabase.from('inspection_items').upsert(rows, { onConflict: 'inspection_id,component' });
-  if (itemError) throw itemError;
+  if (itemError) throw new Error(formatSupabaseError(itemError));
   return { ...inspection, inspection_items: rows, health_score: healthScore };
 }
 
@@ -253,6 +252,20 @@ export async function getNotifications(vehicleId) {
   const { data, error } = await request;
   if (error) throw error;
   return data || [];
+}
+
+export async function fetchJobById(jobId) {
+  if (!jobId) throw new Error('A job is required.');
+  const { data, error } = await supabase
+    .from('jobs')
+    .select(`
+      *,
+      vehicle:vehicles(id,registration_number,make,model,year,odometer_km,health_score)
+    `)
+    .eq('id', jobId)
+    .maybeSingle();
+  if (error) throw new Error(formatSupabaseError(error));
+  return data;
 }
 
 export async function markNotificationRead(notificationId) {
@@ -381,12 +394,13 @@ export async function getOwnerVehicleSnapshot(vehicleId) {
     .map((item) => ({ id: item.id, component: item.name, title: item.recommendation || `${item.name} attention`, description: item.issues.join(', '), priority: item.condition.toUpperCase(), completed: false }));
   const componentsAnalysis = INSPECTION_COMPONENTS.map((component) => {
     const item = latestInspection?.components.find((candidate) => candidate.component === component);
+    const readings = item?.readings && Object.keys(item.readings).length > 0 ? item.readings : null;
     return {
       name: COMPONENT_LABELS[component],
-      inspected: Boolean(item),
+      inspected: Boolean(item?.inspected),
       score: item?.score ?? null,
       status: item?.condition?.toUpperCase() || 'NOT_INSPECTED',
-      readings: item?.readings || null,
+      readings,
       explanation: item?.recommendation || item?.issues.join(', ') || (item ? 'Condition recorded in the inspection.' : 'This component was not tested during the inspection.'),
       lastInspectedDate: latestInspection?.date || null,
     };
@@ -512,7 +526,10 @@ export function formatSupabaseError(error) {
   if (!error) return 'Unknown Supabase error.';
   const message = error.message || 'Supabase request failed.';
   const code = error.code ? `code: ${error.code}` : null;
-  return [message, code].filter(Boolean).join(' | ');
+  const details = error.details ? `details: ${error.details}` : null;
+  const hint = error.hint ? `hint: ${error.hint}` : null;
+  const status = error.status ? `status: ${error.status}` : null;
+  return [message, code, details, hint, status].filter(Boolean).join(' | ');
 }
 
 export async function fetchActiveMechanics() {

@@ -12,6 +12,7 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import ownerRoutes from './routes/ownerRoutes.js';
 import superAdminRoutes from './routes/superAdminRoutes.js';
 import staffRoutes from './routes/staffRoutes.js';
+import predictionRoutes from './routes/predictionRoutes.js';
 
 const app = express();
 const instanceId = createHash('sha256')
@@ -40,6 +41,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/owner', ownerRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/staff', staffRoutes);
+app.use('/api/predict', predictionRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

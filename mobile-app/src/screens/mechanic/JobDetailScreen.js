@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import { useMechanicData } from '../../hooks/useMechanicData';
 import { useTheme } from '../../context/ThemeContext';
 import JobStatusBadge from '../../components/JobStatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { ensureJobInspection, formatSupabaseError, startJob } from '../../services/supabaseData';
+import { ensureJobInspection, fetchJobById, formatSupabaseError, startJob } from '../../services/supabaseData';
 
 export default function JobDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
@@ -26,14 +26,39 @@ export default function JobDetailScreen({ route, navigation }) {
   const vehicle = vehicles.find((row) => row.id === vehicleId);
   const latestInsp = pastInspections[0] || null;
   const latestSrv = services[0] || null;
-  const jobStatus = latestInsp?.status === 'approved' ? 'COMPLETED' : latestInsp ? 'IN_PROGRESS' : 'WAITING';
+  const [jobStatus, setJobStatus] = useState(routeJobStatus || 'WAITING');
+  const [jobLoading, setJobLoading] = useState(Boolean(jobId));
+  const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (!jobId) {
+      setJobLoading(false);
+      return () => { active = false; };
+    }
+    fetchJobById(jobId).then((job) => {
+      if (!active) return;
+      if (!job) throw new Error('Job not found.');
+      setJobStatus(
+        job.status === 'assigned' ? 'WAITING'
+          : job.status === 'in_progress' ? 'IN_PROGRESS'
+          : job.status === 'ready' || job.status === 'delivered' ? 'COMPLETED'
+          : String(job.status || 'WAITING').toUpperCase(),
+      );
+    }).catch((loadError) => {
+      if (active) setActionError(formatSupabaseError(loadError));
+    }).finally(() => {
+      if (active) setJobLoading(false);
+    });
+    return () => { active = false; };
+  }, [jobId]);
 
   if (!vehicle) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
         <View style={styles.emptyCenter}>
-          <Text style={styles.errorText}>{loading ? 'Loading vehicle…' : error || 'Vehicle Not Found'}</Text>
+          <Text style={styles.errorText}>{loading || jobLoading ? 'Loading vehicle and job…' : error || 'Vehicle Not Found'}</Text>
           <TouchableOpacity style={styles.backBtn} onPress={error ? refresh : () => navigation.goBack()}>
             <Text style={styles.backBtnText}>Return to Today's Jobs</Text>
           </TouchableOpacity>
@@ -45,12 +70,19 @@ export default function JobDetailScreen({ route, navigation }) {
   const isCompleted = jobStatus === 'COMPLETED';
   const isInProgress = jobStatus === 'IN_PROGRESS';
 
-  const [actionError, setActionError] = React.useState('');
-
   const handleStartWorkflow = async () => {
     setActionError('');
     try {
       if (!jobId) throw new Error('This screen was opened without a job reference.');
+      if (isCompleted) {
+        navigation.navigate('JobWorkflow', {
+          jobId,
+          vehicleId: vehicle.id,
+          draftId: latestInsp?.id,
+          readOnly: true,
+        });
+        return;
+      }
       if (routeJobStatus !== 'IN_PROGRESS' && !isInProgress) await startJob(jobId);
       const inspection = await ensureJobInspection({
         jobId,
@@ -173,6 +205,7 @@ export default function JobDetailScreen({ route, navigation }) {
         <TouchableOpacity
           style={[styles.primaryActionBtn, isCompleted && styles.completedActionBtn]}
           activeOpacity={0.85}
+          disabled={jobLoading}
           onPress={handleStartWorkflow}
         >
           <Text style={[styles.primaryActionText, isCompleted && { color: colors.textSecondary }]}>

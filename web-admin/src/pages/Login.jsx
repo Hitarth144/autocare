@@ -26,8 +26,6 @@ const Login = () => {
       const res = await login(email, password, selectedRole);
       if (res?.user?.role === 'SUPER_ADMIN' || res?.user?.role === 'super_admin') {
         navigate('/super/admins');
-      } else if (res?.user?.role === 'worker') {
-        navigate('/worker');
       } else {
         navigate('/');
       }

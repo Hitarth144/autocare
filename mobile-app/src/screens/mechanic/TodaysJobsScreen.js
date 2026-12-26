@@ -38,7 +38,13 @@ export default function TodaysJobsScreen({ navigation }) {
         model: job.vehicle?.model || '',
         year: job.vehicle?.year || null,
         odometerKm: job.vehicle?.odometer_km ?? null,
-        jobStatus: job.status === 'assigned' ? 'WAITING' : job.status === 'in_progress' ? 'IN_PROGRESS' : job.status?.toUpperCase(),
+        jobStatus: job.status === 'assigned'
+          ? 'WAITING'
+          : job.status === 'in_progress'
+          ? 'IN_PROGRESS'
+          : job.status === 'ready' || job.status === 'delivered'
+          ? 'COMPLETED'
+          : job.status?.toUpperCase(),
         assignedDate: job.assigned_at ? new Date(job.assigned_at).toLocaleDateString() : new Date(job.created_at).toLocaleDateString(),
         workDescription: 'Vehicle inspection and service job',
         priority: 'NORMAL',
@@ -66,6 +72,14 @@ export default function TodaysJobsScreen({ navigation }) {
   const handleStartOrContinue = async (job) => {
     setError('');
     try {
+      if (job.jobStatus === 'COMPLETED') {
+        navigation.navigate('JobWorkflow', {
+          jobId: job.jobId,
+          vehicleId: job.vehicleId,
+          readOnly: true,
+        });
+        return;
+      }
       if (job.jobStatus !== 'IN_PROGRESS') await startJob(job.jobId);
       const inspection = await ensureJobInspection({
         jobId: job.jobId,

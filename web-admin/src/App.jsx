@@ -15,7 +15,6 @@ import SafetyAlerts from './pages/SafetyAlerts';
 import ServiceRecords from './pages/ServiceRecords';
 import Recommendations from './pages/Recommendations';
 import Login from './pages/Login';
-import WorkerDashboard from './pages/WorkerDashboard';
 
 // Super Admin Pages (Dedicated to Managing Admins & Governance)
 import AdminManagement from './pages/SuperAdmin/AdminManagement';
@@ -42,8 +41,8 @@ const Layout = ({ children }) => {
 // Route protection with strict role separation:
 // - Operations & Fleet routes are for Regular Admins.
 // - Super Admin Controls routes are exclusively for Super Admins.
-const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly = false, requireWorker = false }) => {
-  const { user, loading, authError, isSuperAdmin, isWorker } = useAuth();
+const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly = false }) => {
+  const { user, loading, authError, isSuperAdmin } = useAuth();
 
   if (loading) {
     return (
@@ -66,14 +65,6 @@ const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly 
     return <Navigate to="/login" replace />;
   }
 
-  if (requireWorker && !isWorker) {
-    return <Navigate to="/" replace />;
-  }
-
-  if (isWorker && !requireWorker) {
-    return <Navigate to="/worker" replace />;
-  }
-
   // Regular admin cannot access Super Admin governance pages
   if (requireSuperAdmin && !isSuperAdmin) {
     return <Navigate to="/" replace />;
@@ -89,7 +80,7 @@ const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly 
 
 // Dynamic root redirect based on role
 const RootRedirect = () => {
-  const { user, loading, authError, isSuperAdmin, isWorker } = useAuth();
+  const { user, loading, authError, isSuperAdmin } = useAuth();
 
   if (loading) {
     return <div className="flex min-h-screen items-center justify-center bg-app text-sm text-muted">Loading account...</div>;
@@ -112,10 +103,6 @@ const RootRedirect = () => {
     return <Navigate to="/super/admins" replace />;
   }
 
-  if (isWorker) {
-    return <Navigate to="/worker" replace />;
-  }
-
   return (
     <ProtectedRoute requireAdminOnly={true}>
       <Dashboard />
@@ -130,14 +117,6 @@ function App() {
         <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route
-            path="/worker"
-            element={
-              <ProtectedRoute requireWorker={true}>
-                <WorkerDashboard />
-              </ProtectedRoute>
-            }
-          />
 
           {/* Root dynamic route */}
           <Route path="/" element={<RootRedirect />} />

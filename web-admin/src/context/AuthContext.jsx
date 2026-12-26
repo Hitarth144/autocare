@@ -90,11 +90,12 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (result.user.role === 'worker') {
-      isSigningOutRef.current = false;
-      lastHandledTokenRef.current = session.access_token;
-      setUser(result.user);
-      setAuthError('');
+      isSigningOutRef.current = true;
+      lastHandledTokenRef.current = null;
+      setUser(null);
+      setAuthError('Workers must use the mobile app.');
       setLoading(false);
+      await supabase.auth.signOut({ scope: 'local' });
       return;
     }
 
@@ -182,10 +183,13 @@ export const AuthProvider = ({ children }) => {
       const result = await loadProfile(data.session);
       if (result.error) throw result.error;
       if (result.user.role === 'worker') {
-        lastHandledTokenRef.current = data.session.access_token;
-        setUser(result.user);
-        setAuthError('');
-        return { success: true, user: result.user };
+        isSigningOutRef.current = true;
+        lastHandledTokenRef.current = null;
+        await supabase.auth.signOut({ scope: 'local' });
+        setUser(null);
+        const message = 'Workers must use the mobile app.';
+        setAuthError(message);
+        throw new Error(message);
       }
 
       let exists = adminExistsRef.current;
@@ -286,7 +290,6 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider value={{
       user, loading, authError, adminExists, adminCheckLoading, adminCheckError,
       isSuperAdmin: user?.role === 'super_admin',
-      isWorker: user?.role === 'worker',
       refreshAdminExists, retryAdminCheck, login, logout, signUpFirstAdmin, completeAdminSetup,
     }}>
       {children}

@@ -13,18 +13,25 @@ import {
 import { pickVehiclePhotos } from '../../services/photoPicker';
 import { colors } from '../../theme/colors';
 import { getVehicleById } from '../../services/supabaseData';
-import { classifyDamagePhoto } from '../../services/damagePredictionClient';
+import { classifyDamagePhoto, formatDamageResult } from '../../services/damagePredictionClient';
 
 const ANGLE_SUGGESTIONS = ['Front', 'Rear', 'Left Side', 'Right Side', 'Roof / Other'];
 
 export default function VehiclePhotoCaptureScreen({ navigation, route }) {
   const vehicleId = route?.params?.vehicleId;
+  const onPhotosChange = route?.params?.onPhotosChange;
   const [vehicle, setVehicle] = useState(null);
   const [loadingVehicle, setLoadingVehicle] = useState(true);
   const [vehicleError, setVehicleError] = useState('');
 
-  // Each item: { uri, angle, status: 'pending' | 'classifying' | 'done', label, confidence }
-  const [photos, setPhotos] = useState([]);
+  // Each item: { uri, angle, status: 'pending' | 'classifying' | 'done' | 'error', label, confidence }
+  const [photos, setPhotos] = useState(() => (
+    Array.isArray(route?.params?.capturedPhotos) ? route.params.capturedPhotos : []
+  ));
+
+  useEffect(() => {
+    onPhotosChange?.(vehicleId, photos);
+  }, [photos, onPhotosChange, vehicleId]);
 
   useEffect(() => {
     let active = true;
@@ -57,19 +64,50 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
 
     // Classify each new photo with the real backend model endpoint.
     newEntries.forEach(async (entry) => {
-      const result = await classifyDamagePhoto(entry.uri);
-      setPhotos((prev) =>
-        prev.map((p) =>
-          p.uri === entry.uri
-            ? { ...p, status: result.status, label: result.label, confidence: result.confidence, error: result.error }
-            : p
-        )
-      );
+      try {
+        const result = await classifyDamagePhoto(entry.uri);
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.uri === entry.uri
+              ? { ...p, status: result.status, label: result.label, confidence: result.confidence, error: result.error }
+              : p
+          )
+        );
+      } catch (error) {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.uri === entry.uri
+              ? { ...p, status: 'error', label: null, confidence: null, error: error.message || 'Could not analyze photo.' }
+              : p
+          )
+        );
+      }
     });
   };
 
   const removePhoto = (uri) => {
     setPhotos((prev) => prev.filter((p) => p.uri !== uri));
+  };
+
+  const retryPhoto = (photo) => {
+    setPhotos((prev) =>
+      prev.map((p) => p.uri === photo.uri
+        ? { ...p, status: 'classifying', error: null, label: null, confidence: null }
+        : p));
+
+    classifyDamagePhoto(photo.uri).then((result) => {
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.uri === photo.uri
+            ? { ...p, status: result.status, label: result.label, confidence: result.confidence, error: result.error }
+            : p));
+    }).catch((error) => {
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.uri === photo.uri
+            ? { ...p, status: 'error', label: null, confidence: null, error: error.message || 'Could not analyze photo.' }
+            : p));
+    });
   };
 
   const handleContinue = () => {
@@ -125,18 +163,21 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
               {p.status === 'classifying' && (
                 <View style={styles.resultRow}>
                   <ActivityIndicator size="small" color={colors.primaryLight} />
-                  <Text style={styles.resultPending}>  Checking...</Text>
+                  <Text style={styles.resultPending}>  Analyzing...</Text>
                 </View>
               )}
               {p.status === 'done' && (
                 <Text style={styles.resultDone}>
-                  {p.label?.replace('_', ' ')} ({Math.round((p.confidence || 0) * 100)}%)
+                  {formatDamageResult(p.label, p.confidence)}
                 </Text>
               )}
               {(p.status === 'pending' || p.status === 'error') && (
-                <Text style={styles.resultPending}>
-                  {p.error || 'Classification failed'}
-                </Text>
+                <View>
+                  <Text style={styles.resultError}>{p.error || 'Analysis failed.'}</Text>
+                  <TouchableOpacity style={styles.retryBtn} onPress={() => retryPhoto(p)}>
+                    <Text style={styles.retryBtnText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           ))}
@@ -191,6 +232,9 @@ const styles = StyleSheet.create({
   resultRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   resultDone: { color: colors.success, fontSize: 11, fontWeight: '700', marginTop: 4, textTransform: 'capitalize' },
   resultPending: { color: colors.textMuted, fontSize: 10, marginTop: 4 },
+  resultError: { color: '#fda4af', fontSize: 10, marginTop: 4 },
+  retryBtn: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: colors.primaryLight },
+  retryBtnText: { color: colors.primaryLight, fontSize: 10, fontWeight: '700' },
   emptyHint: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginTop: 20 },
   bottomBar: {
     flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.border,

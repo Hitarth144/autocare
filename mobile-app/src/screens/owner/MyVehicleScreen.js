@@ -211,7 +211,8 @@ export default function MyVehicleScreen({ navigation }) {
               {dashboard.componentsAnalysis.map((comp, idx) => (
                 <SystemHealthCard
                   key={idx}
-                  component={comp}
+                  name={comp.name}
+                  data={comp}
                   onPress={() => setSelectedComponent(comp)}
                 />
               ))}
