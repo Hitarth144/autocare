@@ -7,48 +7,54 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const supabaseAnonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY)?.trim();
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and a public anon or publishable key in mobile-app/.env.',
-  );
-}
+const placeholderPattern = /^(undefined|null|your[_-]?supabase|https?:\/\/(?:example|placeholder)\b|<.*>)$/i;
+let configError = '';
+let validUrl = null;
 
-const isLegacyJwt = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(supabaseAnonKey);
-let legacyJwtRole = null;
-if (isLegacyJwt) {
+if (!supabaseUrl || placeholderPattern.test(supabaseUrl)) {
+  configError = 'Supabase URL not configured';
+} else {
   try {
-    const payloadSegment = supabaseAnonKey.split('.')[1];
-    const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const payload = JSON.parse(atob(padded));
-    legacyJwtRole = payload.role;
+    const parsedUrl = new URL(supabaseUrl);
+    if (parsedUrl.protocol !== 'https:' || placeholderPattern.test(parsedUrl.hostname)) {
+      throw new Error();
+    }
+    validUrl = parsedUrl;
   } catch {
-    legacyJwtRole = null;
+    configError = 'Supabase URL not configured';
   }
 }
 
-if (supabaseAnonKey.startsWith('sb_secret_') || legacyJwtRole === 'service_role') {
-  throw new Error('A Supabase secret/service-role key cannot be used in the mobile app. Use a public anon/publishable key.');
+if (!configError && (!supabaseAnonKey || placeholderPattern.test(supabaseAnonKey))) {
+  configError = 'Supabase publishable key not configured';
 }
 
-try {
-  const parsedUrl = new URL(supabaseUrl);
-  if (parsedUrl.protocol !== 'https:') throw new Error();
-} catch {
-  throw new Error('EXPO_PUBLIC_SUPABASE_URL must be a valid HTTPS URL.');
+if (!configError && supabaseAnonKey.startsWith('sb_secret_')) {
+  configError = 'A Supabase secret/service-role key cannot be used in the mobile app.';
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}),
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+export const supabaseConfigError = configError;
+export const supabaseHost = validUrl?.host || null;
+export const supabase = configError
+  ? null
+  : createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}),
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    });
 
 /** Checks Supabase Auth health without requiring an application table. */
 export async function testSupabaseConnection() {
+  if (!supabase || supabaseConfigError) {
+    return {
+      connected: false,
+      status: null,
+      message: supabaseConfigError || 'Supabase URL not configured',
+    };
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
 

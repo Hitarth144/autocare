@@ -1,0 +1,36 @@
+export const tokens = {
+  colors: {
+    background: '#F6F7F9',
+    surface: '#FFFFFF',
+    surfaceMuted: '#F1F5F9',
+    border: '#E5E7EB',
+    primary: '#2563EB',
+    primaryTint: '#EFF6FF',
+    textPrimary: '#0F172A',
+    textSecondary: '#64748B',
+    textMuted: '#94A3B8',
+    good: '#16A34A',
+    goodTint: '#F0FDF4',
+    warning: '#D97706',
+    warningTint: '#FFFBEB',
+    critical: '#DC2626',
+    criticalTint: '#FEF2F2',
+  },
+  spacing: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 24,
+  },
+  radius: {
+    sm: 8,
+    md: 12,
+  },
+  typography: {
+    screenTitle: { fontSize: 22, fontWeight: '600' },
+    sectionTitle: { fontSize: 16, fontWeight: '600' },
+    body: { fontSize: 14, fontWeight: '400' },
+    caption: { fontSize: 12, fontWeight: '400' },
+  },
+};

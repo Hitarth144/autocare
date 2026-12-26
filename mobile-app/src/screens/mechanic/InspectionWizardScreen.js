@@ -12,7 +12,6 @@ import {
   Alert,
   Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import { useMechanicData } from '../../hooks/useMechanicData';
@@ -39,6 +38,9 @@ export default function InspectionWizardScreen({ route, navigation }) {
   const [activeTab, setActiveTab] = useState('ENGINE');
   const { vehicles, inspections, loading: dataLoading, error: dataError, refresh } = useMechanicData();
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId || '');
+  const [currentInspectionId, setCurrentInspectionId] = useState(draftId || null);
+  const [showDamageCapture, setShowDamageCapture] = useState(false);
+  const [damageAssessment, setDamageAssessment] = useState(null);
   const [regNumber, setRegNumber] = useState('');
   const [odometerKm, setOdometerKm] = useState('');
 
@@ -224,7 +226,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
     try {
       const components = buildComponentsPayload();
       const saved = await saveInspection({
-        inspectionId: draftId,
+        inspectionId: currentInspectionId,
         vehicleId: selectedVehicleId,
         mechanicId: user?.id,
         odometerKm: odometerKm ? parseInt(odometerKm, 10) : null,
@@ -260,7 +262,7 @@ export default function InspectionWizardScreen({ route, navigation }) {
     try {
       const components = buildComponentsPayload();
       const result = await saveInspection({
-        inspectionId: draftId,
+        inspectionId: currentInspectionId,
         vehicleId: selectedVehicleId,
         mechanicId: user?.id,
         odometerKm: odometerKm ? parseInt(odometerKm, 10) : null,
@@ -1026,8 +1028,9 @@ export default function InspectionWizardScreen({ route, navigation }) {
         <CaptureFlow
           task="damage"
           vehicleId={selectedVehicleId}
-          inspectionId={draftId || `draft-${selectedVehicleId || 'vehicle'}`}
+          inspectionId={currentInspectionId}
           onConfirm={(result) => {
+            setCurrentInspectionId(result.inspectionId || currentInspectionId);
             setDamageAssessment({
               ...result.data,
               confidence: result.confidence,

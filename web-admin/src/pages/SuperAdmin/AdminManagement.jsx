@@ -16,6 +16,7 @@ const AdminManagement = () => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState('');
 
   const getToken = async () => {
     const { data, error: sessionErr } = await supabase.auth.getSession();
@@ -52,9 +53,14 @@ const AdminManagement = () => {
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
     setError('');
+    setFormError('');
     setSuccess('');
     if (!fullName.trim() || !email.trim() || !password) {
-      setError('Name, email, and password are required.');
+      setFormError('Name, email, and password are required.');
+      return;
+    }
+    if (password.length < 6) {
+      setFormError('Password must be at least 6 characters.');
       return;
     }
 
@@ -75,7 +81,9 @@ const AdminManagement = () => {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        throw new Error(json.message || `Failed to create admin (HTTP ${res.status}).`);
+        const msg = json.message || `Failed to create admin (HTTP ${res.status}).`;
+        setFormError(msg);
+        throw new Error(msg);
       }
 
       setSuccess(`Admin "${json.admin.email}" created successfully.`);
@@ -85,9 +93,29 @@ const AdminManagement = () => {
       setShowForm(false);
       await fetchAdmins();
     } catch (err) {
-      setError(err.message || 'Could not create admin.');
+      setFormError(err.message || 'Could not create admin.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleEnableAdmin = async (adm) => {
+    setError('');
+    setSuccess('');
+    try {
+      const token = await getToken();
+      const res = await fetch(`${API_BASE}/api/super-admin/admins/${adm.id}/enable`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.message || `Failed to enable admin (HTTP ${res.status}).`);
+      }
+      setSuccess(`Admin "${adm.email}" has been enabled.`);
+      await fetchAdmins();
+    } catch (err) {
+      setError(err.message || 'Could not enable admin.');
     }
   };
 
@@ -168,6 +196,12 @@ const AdminManagement = () => {
         {showForm && (
           <form onSubmit={handleCreateAdmin} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-4 text-xs shadow-sm dark:shadow-none">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Create New Admin</h2>
+            {formError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
@@ -258,7 +292,13 @@ const AdminManagement = () => {
                             Disable
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-500">Disabled</span>
+                          <button
+                            onClick={() => handleEnableAdmin(adm)}
+                            className="px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 text-[11px] font-semibold inline-flex items-center gap-1"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            Enable
+                          </button>
                         )}
                       </td>
                     </tr>

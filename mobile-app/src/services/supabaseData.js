@@ -4,6 +4,11 @@ export const INSPECTION_COMPONENTS = [
   'engine', 'battery', 'brakes', 'tyres', 'suspension', 'transmission', 'cooling_system', 'electrical_system',
 ];
 
+const DAMAGE_COMPONENTS = [
+  'tyre', 'headlight', 'windshield', 'body_panel', 'battery_terminal',
+  'engine', 'battery', 'brakes', 'tyres', 'suspension', 'transmission', 'cooling_system', 'electrical_system',
+];
+
 const COMPONENT_LABELS = {
   engine: 'Engine', battery: 'Battery', brakes: 'Brakes', tyres: 'Tyres',
   suspension: 'Suspension', transmission: 'Transmission', cooling_system: 'Cooling System',
@@ -161,11 +166,8 @@ export async function getMechanicDashboardData() {
   };
 }
 
-export async function saveInspection({ inspectionId, vehicleId, mechanicId, odometerKm, summary, items, status = 'draft', damageAssessment }) {
+export async function saveInspection({ inspectionId, jobId, vehicleId, mechanicId, odometerKm, summary, items, status = 'draft', damageAssessment }) {
   if (!vehicleId || !mechanicId) throw new Error('A vehicle and signed-in mechanic are required.');
-  if (damageAssessment && Object.keys(damageAssessment).length) {
-    throw new Error('The current inspections schema has no damage_assessment field. Review mobile-app/SUPABASE_SCHEMA_PROPOSAL.md before saving AI damage results.');
-  }
   const normalizedItems = (items || []).map((item) => {
     const component = toComponentKey(item.component || item.name);
     if (!INSPECTION_COMPONENTS.includes(component)) throw new Error(`Unsupported inspection component: ${component}`);
@@ -193,6 +195,7 @@ export async function saveInspection({ inspectionId, vehicleId, mechanicId, odom
   const healthScore = Math.round(normalizedItems.reduce((sum, item) => sum + ({ good: 100, warning: 60, critical: 20, unclear: 0 }[item.condition] || 0), 0) / INSPECTION_COMPONENTS.length);
   const payload = {
     ...(inspectionId ? { id: inspectionId } : {}),
+    ...(jobId ? { job_id: jobId } : {}),
     vehicle_id: vehicleId,
     mechanic_id: mechanicId,
     status,
@@ -257,6 +260,88 @@ export async function uploadInspectionPhoto({ uri, vehicleId, inspectionId, file
   return data.path;
 }
 
+export async function ensureDraftInspection({ inspectionId, vehicleId }) {
+  if (!vehicleId) throw new Error('A vehicle is required before saving this inspection.');
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user?.id) throw new Error('Sign in again before saving this inspection.');
+
+  if (inspectionId) {
+    const { data: existing, error: lookupError } = await supabase
+      .from('inspections')
+      .select('id, vehicle_id')
+      .eq('id', inspectionId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing?.id) {
+      if (existing.vehicle_id !== vehicleId) throw new Error('The inspection does not belong to the selected vehicle.');
+      return existing.id;
+    }
+  }
+
+  const { data: draft, error: insertError } = await supabase
+    .from('inspections')
+    .insert({
+      vehicle_id: vehicleId,
+      mechanic_id: authData.user.id,
+      status: 'draft',
+    })
+    .select('id')
+    .single();
+  if (insertError) throw insertError;
+  return draft.id;
+}
+
+export async function saveDamageAssessment({
+  inspectionId,
+  vehicleId,
+  component,
+  predicted_class,
+  damage_confidence,
+  final_class,
+  mechanic_confirmed,
+  image_path,
+}) {
+  const componentKey = toComponentKey(component);
+  if (!DAMAGE_COMPONENTS.includes(componentKey)) {
+    throw new Error(`Unsupported damage component: ${component || 'unknown'}`);
+  }
+
+  const finalClass = String(final_class || predicted_class || 'normal').trim();
+  const condition = finalClass === 'normal'
+    ? 'good'
+    : ['scratch', 'dent'].includes(finalClass)
+      ? 'warning'
+      : 'critical';
+  const confidenceValue = Number(damage_confidence);
+  const confidence = Number.isFinite(confidenceValue)
+    ? confidenceValue >= 0.75 ? 'high' : confidenceValue >= 0.45 ? 'medium' : 'low'
+    : 'low';
+
+  const resolvedInspectionId = await ensureDraftInspection({ inspectionId, vehicleId });
+  const payload = {
+    inspection_id: resolvedInspectionId,
+    component: componentKey,
+    condition,
+    confidence,
+    issues: finalClass === 'normal' ? [] : [finalClass],
+    recommendation: finalClass === 'normal' ? null : `Review and repair ${finalClass.replace(/_/g, ' ')} damage.`,
+    image_path: image_path || null,
+    predicted_class: String(predicted_class || finalClass),
+    damage_confidence: Number.isFinite(confidenceValue) ? confidenceValue : null,
+    mechanic_confirmed: mechanic_confirmed === true,
+    final_class: finalClass,
+  };
+
+  const { data, error } = await supabase
+    .from('inspection_items')
+    .upsert(payload, { onConflict: 'inspection_id,component' })
+    .select()
+    .single();
+  if (error) throw error;
+  return { ...data, inspection_id: resolvedInspectionId };
+}
+
 export async function lookupCustomerByEmail(email) {
   const { data, error } = await supabase.rpc('lookup_customer_by_email', { p_email: email.trim().toLowerCase() });
   if (error) throw error;
@@ -315,4 +400,163 @@ export async function updateProfileName(fullName) {
   const { data, error } = await supabase.from('profiles').update({ full_name: fullName.trim() }).eq('id', authData.user.id).select('id,full_name,email,role').single();
   if (error) throw error;
   return data;
+}
+
+// --- Worker & Car Job Lifecycle Helpers ---
+
+export async function createJob({ vehicleId, customerId, workerId }) {
+  const { data, error } = await supabase
+    .from('jobs')
+    .insert({
+      vehicle_id: vehicleId,
+      customer_id: customerId,
+      worker_id: workerId,
+      status: 'registered',
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function assignJobMechanic({ jobId, mechanicId }) {
+  const { data, error } = await supabase
+    .from('jobs')
+    .update({ mechanic_id: mechanicId, status: 'assigned' })
+    .eq('id', jobId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function startJob(jobId) {
+  const { data, error } = await supabase
+    .from('jobs')
+    .update({ status: 'in_progress' })
+    .eq('id', jobId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function completeJobAndNotify({ jobId, vehicleId, customerId, healthScore, inspectionId }) {
+  const { data: job, error: jobErr } = await supabase
+    .from('jobs')
+    .update({ status: 'ready' })
+    .eq('id', jobId)
+    .select('*')
+    .single();
+  if (jobErr) throw jobErr;
+
+  if (typeof healthScore === 'number') {
+    const { error: vehErr } = await supabase
+      .from('vehicles')
+      .update({ health_score: healthScore, updated_at: new Date().toISOString() })
+      .eq('id', vehicleId);
+    if (vehErr) throw vehErr;
+  }
+
+  if (customerId) {
+    const { error: notifErr } = await supabase
+      .from('notifications')
+      .insert({
+        user_id: customerId,
+        vehicle_id: vehicleId,
+        inspection_id: inspectionId || null,
+        title: 'Vehicle Ready for Pickup',
+        message: `Your vehicle service and inspection are complete${typeof healthScore === 'number' ? ` (Health Score: ${healthScore}/100)` : ''}.`,
+      });
+    if (notifErr) throw notifErr;
+  }
+
+  return job;
+}
+
+export async function markJobDelivered(jobId) {
+  const { data, error } = await supabase
+    .from('jobs')
+    .update({ status: 'delivered' })
+    .eq('id', jobId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchJobsForCurrentUser() {
+  const { data, error } = await supabase
+    .from('jobs')
+    .select('*, vehicle:vehicles(id,registration_number,make,model,health_score)')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export function formatSupabaseError(error) {
+  if (!error) return 'Unknown Supabase error.';
+  const message = error.message || 'Supabase request failed.';
+  const code = error.code ? `code: ${error.code}` : null;
+  return [message, code].filter(Boolean).join(' | ');
+}
+
+export async function fetchActiveMechanics() {
+  const { data, error } = await supabase.rpc('list_active_mechanics');
+  if (error) throw new Error(formatSupabaseError(error));
+  return data || [];
+}
+
+export async function fetchMechanicJobs(mechanicId) {
+  if (!mechanicId) throw new Error('A signed-in mechanic is required.');
+  const { data, error } = await supabase
+    .from('jobs')
+    .select(`
+      *,
+      vehicle:vehicles(id,registration_number,make,model,year,odometer_km,health_score)
+    `)
+    .eq('mechanic_id', mechanicId)
+    .neq('status', 'delivered')
+    .order('assigned_at', { ascending: false })
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(formatSupabaseError(error));
+  return data || [];
+}
+
+export async function ensureJobInspection({ jobId, vehicleId, mechanicId }) {
+  if (!jobId || !vehicleId || !mechanicId) {
+    throw new Error('Job, vehicle and mechanic are required.');
+  }
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('inspections')
+    .select('id,job_id,status')
+    .eq('job_id', jobId)
+    .eq('mechanic_id', mechanicId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (lookupError) throw new Error(formatSupabaseError(lookupError));
+  if (existing?.id) return existing;
+
+  const { data: created, error: createError } = await supabase
+    .from('inspections')
+    .insert({
+      job_id: jobId,
+      vehicle_id: vehicleId,
+      mechanic_id: mechanicId,
+      status: 'draft',
+    })
+    .select('id,job_id,status')
+    .single();
+  if (createError) throw new Error(formatSupabaseError(createError));
+  return created;
+}
+
+export async function fetchCustomerTotalSpend(customerId) {
+  const { data, error } = await supabase.rpc('get_customer_total_spend', {
+    p_customer_id: customerId,
+  });
+  if (error) throw error;
+  return Number(data) || 0;
 }

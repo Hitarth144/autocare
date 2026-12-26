@@ -9,7 +9,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { registerRootComponent } from 'expo';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Icon from './src/components/ui/Icon';
+import { tokens } from './src/theme/tokens';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 
@@ -37,10 +39,12 @@ import VehiclePhotoCaptureScreen from './src/screens/mechanic/VehiclePhotoCaptur
 import InspectionWizardScreen from './src/screens/mechanic/InspectionWizardScreen';
 import AddServiceScreen from './src/screens/mechanic/AddServiceScreen';
 import MechanicDashboard from './src/screens/mechanic/MechanicDashboard';
+import WorkerDashboard from './src/screens/worker/WorkerDashboard';
 
 function MainApp() {
   const { user, role, needsPasswordChange, authLoading } = useAuth();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   // Navigation State
@@ -58,6 +62,11 @@ function MainApp() {
 
   if (needsPasswordChange) {
     return <ChangePasswordScreen />;
+  }
+
+  // Worker Flow
+  if (role === 'WORKER') {
+    return <WorkerDashboard />;
   }
 
   // Mechanic Flow
@@ -120,7 +129,17 @@ function MainApp() {
 
         {/* Mechanic 3-Tab Bottom Navigation Bar (Hidden during active Job Workflow for max focus) */}
         {!isWorkflowScreen && (
-          <View style={styles.bottomNav}>
+          <View
+            style={[
+              styles.bottomNav,
+              {
+                height: 56 + insets.bottom,
+                paddingBottom: insets.bottom,
+                backgroundColor: tokens.colors.surface,
+                borderTopColor: tokens.colors.border,
+              },
+            ]}
+          >
             <TouchableOpacity
               style={[
                 styles.tabBtn,
@@ -129,7 +148,15 @@ function MainApp() {
               ]}
               onPress={() => navProps.navigate('TodaysJobs')}
             >
-              <Text style={styles.tabIcon}>📋</Text>
+              <Icon
+                name="clipboard"
+                size={20}
+                color={
+                  mechanicScreen === 'TodaysJobs' || mechanicScreen === 'MechanicHome' || mechanicScreen === 'JobDetail'
+                    ? tokens.colors.primary
+                    : tokens.colors.textSecondary
+                }
+              />
               <Text
                 style={[
                   styles.tabText,
@@ -145,7 +172,11 @@ function MainApp() {
               style={[styles.tabBtn, mechanicScreen === 'JobHistory' && styles.tabBtnActive]}
               onPress={() => navProps.navigate('JobHistory')}
             >
-              <Text style={styles.tabIcon}>📜</Text>
+              <Icon
+                name="clock"
+                size={20}
+                color={mechanicScreen === 'JobHistory' ? tokens.colors.primary : tokens.colors.textSecondary}
+              />
               <Text style={[styles.tabText, mechanicScreen === 'JobHistory' && styles.tabTextActive]}>
                 Job History
               </Text>
@@ -155,7 +186,11 @@ function MainApp() {
               style={[styles.tabBtn, mechanicScreen === 'MechanicProfile' && styles.tabBtnActive]}
               onPress={() => navProps.navigate('MechanicProfile')}
             >
-              <Text style={styles.tabIcon}>👤</Text>
+              <Icon
+                name="user"
+                size={20}
+                color={mechanicScreen === 'MechanicProfile' ? tokens.colors.primary : tokens.colors.textSecondary}
+              />
               <Text style={[styles.tabText, mechanicScreen === 'MechanicProfile' && styles.tabTextActive]}>
                 My Profile
               </Text>
@@ -185,12 +220,26 @@ function MainApp() {
       </View>
 
       {/* Owner Bottom Tab Navigator (3 Polished Customer Tabs) */}
-      <View style={styles.bottomNav}>
+      <View
+        style={[
+          styles.bottomNav,
+          {
+            height: 56 + insets.bottom,
+            paddingBottom: insets.bottom,
+            backgroundColor: tokens.colors.surface,
+            borderTopColor: tokens.colors.border,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.tabBtn, ownerTab === 'MyVehicle' && styles.tabBtnActive]}
           onPress={() => setOwnerTab('MyVehicle')}
         >
-          <Text style={styles.tabIcon}>🚗</Text>
+          <Icon
+            name="car-outline"
+            size={20}
+            color={ownerTab === 'MyVehicle' ? tokens.colors.primary : tokens.colors.textSecondary}
+          />
           <Text style={[styles.tabText, ownerTab === 'MyVehicle' && styles.tabTextActive]}>My Vehicle</Text>
         </TouchableOpacity>
 
@@ -198,7 +247,11 @@ function MainApp() {
           style={[styles.tabBtn, ownerTab === 'Passport' && styles.tabBtnActive]}
           onPress={() => setOwnerTab('Passport')}
         >
-          <Text style={styles.tabIcon}>📜</Text>
+          <Icon
+            name="file-document-outline"
+            size={20}
+            color={ownerTab === 'Passport' ? tokens.colors.primary : tokens.colors.textSecondary}
+          />
           <Text style={[styles.tabText, ownerTab === 'Passport' && styles.tabTextActive]}>Service Passport</Text>
         </TouchableOpacity>
 
@@ -206,7 +259,11 @@ function MainApp() {
           style={[styles.tabBtn, ownerTab === 'Account' && styles.tabBtnActive]}
           onPress={() => setOwnerTab('Account')}
         >
-          <Text style={styles.tabIcon}>👤</Text>
+          <Icon
+            name="account-outline"
+            size={20}
+            color={ownerTab === 'Account' ? tokens.colors.primary : tokens.colors.textSecondary}
+          />
           <Text style={[styles.tabText, ownerTab === 'Account' && styles.tabTextActive]}>Garage & Account</Text>
         </TouchableOpacity>
       </View>

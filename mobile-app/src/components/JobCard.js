@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import JobStatusBadge from './JobStatusBadge';
+import Icon from './ui/Icon';
 import { useTheme } from '../context/ThemeContext';
 
 export default function JobCard({ job, onStartJob, onViewDetails }) {
@@ -62,13 +63,19 @@ export default function JobCard({ job, onStartJob, onViewDetails }) {
 
       {/* Customer Info & Odometer */}
       <View style={styles.metaRow}>
-        <Text style={styles.metaText}>
-          👤 Owner: <Text style={styles.metaBold}>{job.ownerName || 'Customer'}</Text>
-        </Text>
-        {job.odometerKm ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Icon name="user" size={13} color={colors.textSecondary} />
           <Text style={styles.metaText}>
-            ⏱ <Text style={styles.metaBold}>{job.odometerKm.toLocaleString()} km</Text>
+            Owner: <Text style={styles.metaBold}>{job.ownerName || 'Customer'}</Text>
           </Text>
+        </View>
+        {job.odometerKm ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Icon name="activity" size={13} color={colors.textSecondary} />
+            <Text style={styles.metaText}>
+              <Text style={styles.metaBold}>{job.odometerKm.toLocaleString()} km</Text>
+            </Text>
+          </View>
         ) : null}
       </View>
 
@@ -82,9 +89,12 @@ export default function JobCard({ job, onStartJob, onViewDetails }) {
 
       {/* Footer: Date & Primary Action Button */}
       <View style={styles.footerRow}>
-        <Text style={styles.dateText}>
-          📅 {job.assignedDate ? `Assigned: ${job.assignedDate}` : 'Assigned Today'}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Icon name="calendar" size={13} color={colors.textSecondary} />
+          <Text style={styles.dateText}>
+            {job.assignedDate ? `Assigned: ${job.assignedDate}` : 'Assigned Today'}
+          </Text>
+        </View>
         <TouchableOpacity
           style={[
             styles.actionBtn,

@@ -5,18 +5,23 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMechanicData } from '../../hooks/useMechanicData';
 import { useTheme } from '../../context/ThemeContext';
 import JobStatusBadge from '../../components/JobStatusBadge';
+import { useAuth } from '../../context/AuthContext';
+import { ensureJobInspection, formatSupabaseError, startJob } from '../../services/supabaseData';
 
 export default function JobDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const { user } = useAuth();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const vehicleId = route?.params?.vehicleId;
+  const jobId = route?.params?.jobId;
+  const routeJobStatus = route?.params?.jobStatus;
   const { vehicles, inspections: pastInspections, services, loading, error, refresh } = useMechanicData(vehicleId);
   const vehicle = vehicles.find((row) => row.id === vehicleId);
   const latestInsp = pastInspections[0] || null;
@@ -40,8 +45,26 @@ export default function JobDetailScreen({ route, navigation }) {
   const isCompleted = jobStatus === 'COMPLETED';
   const isInProgress = jobStatus === 'IN_PROGRESS';
 
-  const handleStartWorkflow = () => {
-    navigation.navigate('JobWorkflow', { vehicleId: vehicle.id, draftId: latestInsp?.status === 'draft' ? latestInsp.id : undefined });
+  const [actionError, setActionError] = React.useState('');
+
+  const handleStartWorkflow = async () => {
+    setActionError('');
+    try {
+      if (!jobId) throw new Error('This screen was opened without a job reference.');
+      if (routeJobStatus !== 'IN_PROGRESS' && !isInProgress) await startJob(jobId);
+      const inspection = await ensureJobInspection({
+        jobId,
+        vehicleId: vehicle.id,
+        mechanicId: user?.id,
+      });
+      navigation.navigate('JobWorkflow', {
+        jobId,
+        vehicleId: vehicle.id,
+        draftId: inspection.id,
+      });
+    } catch (startError) {
+      setActionError(formatSupabaseError(startError));
+    }
   };
 
   return (
@@ -58,6 +81,11 @@ export default function JobDetailScreen({ route, navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {!!actionError && (
+          <View style={styles.card}>
+            <Text style={styles.errorText}>{actionError}</Text>
+          </View>
+        )}
         {/* Vehicle Header Card */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>

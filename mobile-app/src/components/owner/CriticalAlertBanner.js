@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import Icon from '../ui/Icon';
 
 export default function CriticalAlertBanner({ alerts = [] }) {
   const { colors } = useTheme();
@@ -12,7 +13,7 @@ export default function CriticalAlertBanner({ alerts = [] }) {
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <View style={styles.iconCircle}>
-          <Text style={styles.icon}>⚠️</Text>
+          <Icon name="alert-triangle" size={18} color="#FFFFFF" />
         </View>
         <View style={styles.headerTextWrap}>
           <Text style={styles.badgeText}>CRITICAL SAFETY HAZARD DETECTED</Text>

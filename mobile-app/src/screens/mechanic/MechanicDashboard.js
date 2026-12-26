@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
-import { getMechanicDashboardData } from '../../services/supabaseData';
+import { fetchMechanicJobs, formatSupabaseError } from '../../services/supabaseData';
 import { theme } from '../../theme';
 import { AlertCard, AppIcon, Badge, Button, Card, EmptyState, Header, ScreenScroll, StatCard } from '../../components/ui';
 
@@ -118,15 +118,31 @@ export default function MechanicDashboard({ navigation }) {
     let active = true;
     setDashboardLoading(true);
     setDashboardError('');
-    getMechanicDashboardData().then((data) => {
-      if (active) setStats(data);
+    fetchMechanicJobs(user?.id).then((jobs) => {
+      if (!active) return;
+      setStats({
+        todayCompleted: 0,
+        inProgressCount: jobs.filter((job) => job.status === 'in_progress').length,
+        criticalAlertsCount: 0,
+        criticalAlerts: [],
+        pendingDrafts: jobs.filter((job) => job.status === 'assigned').map((job) => ({
+          id: job.id,
+          jobId: job.id,
+          vehicleId: job.vehicle_id,
+          type: 'JOB',
+          regNumber: job.vehicle?.registration_number || 'Vehicle',
+          updatedAt: job.assigned_at || job.created_at,
+        })),
+        recentVehicles: [],
+        recentActivity: [],
+      });
     }).catch((error) => {
-      if (active) setDashboardError(error.message || 'Could not load workshop data.');
+      if (active) setDashboardError(formatSupabaseError(error));
     }).finally(() => {
       if (active) setDashboardLoading(false);
     });
     return () => { active = false; };
-  }, [dashboardReload]);
+  }, [dashboardReload, user?.id]);
 
   const confirmLogout = () => Alert.alert('Sign out?', 'You can sign back in to continue workshop work.', [
     { text: 'Cancel', style: 'cancel' },

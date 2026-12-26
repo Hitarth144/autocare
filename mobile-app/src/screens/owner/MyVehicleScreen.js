@@ -5,13 +5,13 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   Modal,
   StatusBar,
   Share,
   Platform,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useOwnerData } from '../../hooks/useOwnerData';
 import { useTheme } from '../../context/ThemeContext';

@@ -6,18 +6,18 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   StatusBar,
   Modal,
   Alert,
   Image,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useMechanicData } from '../../hooks/useMechanicData';
-import { addServiceRecord, saveInspection } from '../../services/supabaseData';
+import { addServiceRecord, formatSupabaseError, saveInspection } from '../../services/supabaseData';
+import { pickVehiclePhotos } from '../../services/photoPicker';
 import { classifyDamagePhoto } from '../../services/damagePredictionClient';
 import ConditionSelector from '../../components/ConditionSelector';
 import MeasurementInput from '../../components/MeasurementInput';
@@ -93,26 +93,14 @@ export default function JobWorkflowScreen({ route, navigation }) {
 
   const addVehiclePhoto = async (fromCamera) => {
     try {
-      const permission = fromCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert('Permission needed', 'Camera/photo access is required to attach vehicle photos.');
-        return;
-      }
-
-      const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({ quality: 0.7 })
-        : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, allowsMultipleSelection: true });
-
-      if (result.canceled) return;
+      const assets = await pickVehiclePhotos(fromCamera);
+      if (assets.length === 0) return;
 
       // Angle is NOT auto-detected — the DL model only classifies damage type
       // (dent/scratch/crack/etc.), not which side of the car a photo shows.
       // The mechanic tags each photo's angle manually via the chips below it.
       setPhotos((prev) => {
-        const newEntries = result.assets.map((asset) => ({
+        const newEntries = assets.map((asset) => ({
           uri: asset.uri,
           angle: null,
           status: 'classifying',
@@ -244,6 +232,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
     try {
       const finalized = await saveInspection({
         inspectionId: route?.params?.draftId,
+        jobId: route?.params?.jobId,
         vehicleId: vehicle.id,
         mechanicId: user?.id,
         odometerKm: vehicle.odometerKm,
@@ -255,7 +244,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
       setFinalizedInspection(finalized);
       setCurrentStep(4);
     } catch (err) {
-      Alert.alert('Inspection Error', err.message || 'Failed to finalize inspection.');
+      Alert.alert('Inspection Error', formatSupabaseError(err));
     }
   };
 
@@ -263,6 +252,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
     try {
       const draft = await saveInspection({
         inspectionId: route?.params?.draftId,
+        jobId: route?.params?.jobId,
         vehicleId: vehicle.id,
         mechanicId: user?.id,
         odometerKm: vehicle.odometerKm,
@@ -275,7 +265,7 @@ export default function JobWorkflowScreen({ route, navigation }) {
         { text: 'OK', onPress: () => navigation.navigate('InspectionWizard', { vehicleId: vehicle.id, draftId: draft.id }) },
       ]);
     } catch (e) {
-      Alert.alert('Save Failed', e.message);
+      Alert.alert('Save Failed', formatSupabaseError(e));
     }
   };
 

@@ -20,11 +20,18 @@ export async function authenticate(req, res, next) {
       .select('id,role,full_name,email,is_active')
       .eq('id', data.user.id)
       .maybeSingle();
-    if (profileError || !profile) {
+
+    if (profileError) {
+      console.error('[authenticate] Profile lookup failed:', profileError);
+      return res.status(500).json({ success: false, message: profileError.message || 'Could not load profile.' });
+    }
+
+    if (!profile) {
       return res.status(403).json({ success: false, message: 'Profile is unavailable.' });
     }
+
     if (profile.is_active === false) {
-      return res.status(403).json({ success: false, message: 'This account is disabled.' });
+      return res.status(403).json({ success: false, message: 'Your account has been disabled.' });
     }
 
     req.user = profile;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { classifyDamage } from '../src/services/damageClassifier.js';
+import { classifyDamageImage } from '../src/services/damageClassifier.js';
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
@@ -15,6 +15,6 @@ for (const filePath of args) {
     continue;
   }
   const buffer = fs.readFileSync(resolved);
-  const result = await classifyDamage(buffer);
+  const result = await classifyDamageImage(buffer);
   console.log(filePath, '=>', JSON.stringify(result));
 }

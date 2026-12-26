@@ -1,26 +1,28 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { useTheme } from '../../context/ThemeContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Icon from '../ui/Icon';
+import { tokens } from '../../theme/tokens';
 
 export default function OwnerHeader({
-  userName = 'Customer',
+  userName = 'Owner',
   vehicles = [],
   currentVehicleId,
   onSelectVehicle,
   unreadCount = 0,
   onOpenNotifications,
 }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const firstName = String(userName || '').trim().split(/\s+/)[0] || 'Owner';
+  const greetingName = firstName.toLowerCase() === 'customer' ? 'Owner' : firstName;
 
   return (
-    <View style={styles.container}>
-      {/* Top Greeting & Notification Bell */}
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, tokens.spacing.md) + tokens.spacing.xs }]}>
       <View style={styles.topRow}>
         <View style={styles.greetingBox}>
           <Text style={styles.eyebrow}>VEHICLE CARE</Text>
           <Text style={styles.userName} numberOfLines={1}>
-            Hello, {userName}
+            Hello, {greetingName}
           </Text>
         </View>
 
@@ -30,7 +32,7 @@ export default function OwnerHeader({
           activeOpacity={0.7}
           accessibilityLabel="Notifications"
         >
-          <Text style={styles.bellIcon}>🔔</Text>
+          <Icon name="bell-outline" size={20} color={tokens.colors.textPrimary} />
           {unreadCount > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>
@@ -41,7 +43,6 @@ export default function OwnerHeader({
         </TouchableOpacity>
       </View>
 
-      {/* Multi-Vehicle Selector (Rendered ONLY if owner has multiple cars) */}
       {vehicles.length > 1 && (
         <View style={styles.switcherWrapper}>
           <Text style={styles.switcherLabel}>SWITCH VEHICLE</Text>
@@ -68,7 +69,9 @@ export default function OwnerHeader({
                   >
                     {v.manufacturer} {v.model}
                   </Text>
-                  {v.hasCriticalAlert && <Text style={styles.alertDot}>⚠️</Text>}
+                  {v.hasCriticalAlert && (
+                    <Icon name="alert-circle-outline" size={14} color={tokens.colors.critical} />
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -79,119 +82,107 @@ export default function OwnerHeader({
   );
 }
 
-const createStyles = (colors) =>
-  StyleSheet.create({
-    container: {
-      paddingHorizontal: 16,
-      paddingTop: 12,
-      paddingBottom: 8,
-      backgroundColor: colors.navBg,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.cardBorder,
-    },
-    topRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    greetingBox: {
-      flex: 1,
-      paddingRight: 12,
-    },
-    eyebrow: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: colors.primaryLight,
-      letterSpacing: 1.2,
-      textTransform: 'uppercase',
-    },
-    userName: {
-      fontSize: 20,
-      fontWeight: '800',
-      color: colors.text,
-      marginTop: 2,
-    },
-    bellBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      alignItems: 'center',
-      justifyContent: 'center',
-      position: 'relative',
-    },
-    bellIcon: {
-      fontSize: 18,
-    },
-    badge: {
-      position: 'absolute',
-      top: -2,
-      right: -2,
-      backgroundColor: colors.danger,
-      borderRadius: 10,
-      minWidth: 18,
-      height: 18,
-      paddingHorizontal: 4,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: colors.navBg,
-    },
-    badgeText: {
-      color: '#ffffff',
-      fontSize: 10,
-      fontWeight: '800',
-    },
-    switcherWrapper: {
-      marginTop: 10,
-    },
-    switcherLabel: {
-      fontSize: 9,
-      fontWeight: '800',
-      color: colors.textMuted,
-      letterSpacing: 0.8,
-      marginBottom: 6,
-    },
-    switcherScroll: {
-      gap: 8,
-      paddingBottom: 4,
-    },
-    carPill: {
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    carPillActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    pillReg: {
-      fontSize: 12,
-      fontWeight: '800',
-      color: colors.textSecondary,
-    },
-    pillRegActive: {
-      color: '#ffffff',
-    },
-    pillModel: {
-      fontSize: 11,
-      fontWeight: '500',
-      color: colors.textMuted,
-      maxWidth: 120,
-    },
-    pillModelActive: {
-      color: '#e0f2fe',
-      fontWeight: '600',
-    },
-    alertDot: {
-      fontSize: 10,
-    },
-  });
+const styles = StyleSheet.create({
+  container: {
+    paddingHorizontal: tokens.spacing.lg,
+    paddingBottom: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colors.border,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  greetingBox: {
+    flex: 1,
+    paddingRight: tokens.spacing.md,
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    color: tokens.colors.textSecondary,
+  },
+  userName: {
+    ...tokens.typography.screenTitle,
+    color: tokens.colors.textPrimary,
+    marginTop: 2,
+  },
+  bellBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.colors.background,
+    borderWidth: 1,
+    borderColor: tokens.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: tokens.colors.critical,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  switcherWrapper: {
+    marginTop: tokens.spacing.md,
+  },
+  switcherLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    color: tokens.colors.textSecondary,
+    marginBottom: tokens.spacing.xs,
+  },
+  switcherScroll: {
+    gap: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
+  },
+  carPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.sm,
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.colors.background,
+    borderWidth: 1,
+    borderColor: tokens.colors.border,
+  },
+  carPillActive: {
+    backgroundColor: tokens.colors.primaryTint,
+    borderColor: tokens.colors.primary,
+  },
+  pillReg: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: tokens.colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  pillRegActive: {
+    color: tokens.colors.primary,
+  },
+  pillModel: {
+    fontSize: 12,
+    color: tokens.colors.textSecondary,
+    maxWidth: 120,
+  },
+  pillModelActive: {
+    color: tokens.colors.textPrimary,
+  },
+});

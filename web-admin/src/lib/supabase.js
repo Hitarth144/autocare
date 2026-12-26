@@ -14,20 +14,11 @@ if (!supabaseUrl || !supabasePublishableKey) {
 }
 
 // Prevent secret keys from being exposed in frontend
-const isLegacyJwt = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(supabasePublishableKey);
-let legacyJwtRole = null;
-if (isLegacyJwt) {
-  try {
-    const payloadSegment = supabasePublishableKey.split('.')[1];
-    const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
-    legacyJwtRole = payload.role;
-  } catch {
-    legacyJwtRole = null;
-  }
-}
-
-if (supabasePublishableKey.startsWith('sb_secret_') || legacyJwtRole === 'service_role') {
+if (
+  supabasePublishableKey.startsWith('sb_secret_') ||
+  supabasePublishableKey.startsWith('eyJ') &&
+  supabasePublishableKey.includes('service_role')
+) {
   throw new Error(
     'A Supabase secret/service-role key cannot be used in the admin website. Use a public publishable key.'
   );

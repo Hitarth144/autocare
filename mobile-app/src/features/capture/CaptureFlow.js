@@ -10,6 +10,8 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../../theme/colors';
 import { uploadInspectionPhoto, invokeAiAgent, predictDamageWithToken } from './captureService';
+import { ensureDraftInspection, saveDamageAssessment } from '../../services/supabaseData';
+import { supabase } from '../../lib/supabase';
 import ReviewScreen from './ReviewScreen';
 
 /**
@@ -86,33 +88,11 @@ export default function CaptureFlow({
     try {
       let ai;
       if (task === 'damage') {
-        const uploadedPath = !mockMode
-          ? await uploadInspectionPhoto({
-              uri: photoUri,
-              vehicleId,
-              inspectionId,
-              fileName: `damage-${Date.now()}`,
-            })
-          : `${vehicleId || 'mock'}/${inspectionId || 'mock'}/damage.jpg`;
-        setImagePath(uploadedPath);
         ai = await predictDamageWithToken({ uri: photoUri });
       } else {
-        let uploadedPath = null;
-        if (!mockMode) {
-          uploadedPath = await uploadInspectionPhoto({
-            uri: photoUri,
-            vehicleId,
-            inspectionId,
-            fileName: `${task}-${component || 'photo'}-${Date.now()}`,
-          });
-        } else {
-          uploadedPath = `${vehicleId || 'mock'}/${inspectionId || 'mock'}/${task}.jpg`;
-        }
-
-        setImagePath(uploadedPath);
         ai = await invokeAiAgent({
           task,
-          imagePath: uploadedPath,
+          imagePath: null,
           component,
           mockMode,
         });
@@ -129,6 +109,63 @@ export default function CaptureFlow({
     }
   };
 
+  const handleConfirm = async (result) => {
+    setError('');
+    if (mockMode) {
+      onConfirm?.(result);
+      return;
+    }
+
+    let uploadedPath = null;
+    try {
+      const resolvedInspectionId = await ensureDraftInspection({ inspectionId, vehicleId });
+      uploadedPath = await uploadInspectionPhoto({
+        uri: photoUri,
+        vehicleId,
+        inspectionId: resolvedInspectionId,
+        fileName: `${task}-${component || 'photo'}-${Date.now()}`,
+      });
+      setImagePath(uploadedPath);
+
+      if (task === 'damage') {
+        const data = result.data || {};
+        let damageComponent = component;
+        if (!damageComponent) {
+          const finalClass = data.final_class || data.predicted_class || 'normal';
+          if (finalClass === 'lamp_broken') damageComponent = 'headlight';
+          else if (finalClass === 'glass_shatter') damageComponent = 'windshield';
+          else if (finalClass === 'tire_flat') damageComponent = 'tyre';
+          else damageComponent = 'body_panel';
+        }
+        await saveDamageAssessment({
+          inspectionId: resolvedInspectionId,
+          vehicleId,
+          component: damageComponent,
+          predicted_class: data.predicted_class,
+          damage_confidence: data.damage_confidence,
+          final_class: data.final_class,
+          mechanic_confirmed: data.mechanic_confirmed,
+          image_path: uploadedPath,
+        });
+      }
+
+      onConfirm?.({ ...result, image_path: uploadedPath, inspectionId: resolvedInspectionId });
+    } catch (err) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.storage
+          .from('inspection-photos')
+          .remove([uploadedPath]);
+        if (cleanupError) {
+          setError(`${err.message || 'Could not save the confirmed result.'} Photo cleanup also failed: ${cleanupError.message}`);
+          setStep('review');
+          return;
+        }
+      }
+      setError(err.message || 'Could not save the confirmed result.');
+      setStep('review');
+    }
+  };
+
   if (step === 'review' && aiResult) {
     return (
       <ReviewScreen
@@ -136,7 +173,8 @@ export default function CaptureFlow({
         component={component}
         aiResult={aiResult}
         imagePath={imagePath}
-        onConfirm={onConfirm}
+        onConfirm={handleConfirm}
+        confirmError={error}
         onRetake={() => {
           setPhotoUri(null);
           setPhotoBase64(null);
@@ -196,7 +234,7 @@ export default function CaptureFlow({
               <Text style={styles.secondaryText}>Retake</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.primaryBtn} onPress={handleUploadAndAnalyze}>
-              <Text style={styles.primaryText}>Upload & Analyze</Text>
+              <Text style={styles.primaryText}>{error ? 'Retry Analysis' : 'Upload & Analyze'}</Text>
             </TouchableOpacity>
           </View>
         </View>

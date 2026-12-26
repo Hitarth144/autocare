@@ -1,16 +1,17 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
+  TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeQuickPill } from '../../components/ThemeToggle';
-import { useMechanicData } from '../../hooks/useMechanicData';
+import { ensureJobInspection, fetchMechanicJobs, formatSupabaseError, startJob } from '../../services/supabaseData';
 import JobCard from '../../components/JobCard';
 
 export default function TodaysJobsScreen({ navigation }) {
@@ -18,39 +19,85 @@ export default function TodaysJobsScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const mechanicId = user?.id?.slice(0, 8) || '';
-  const { vehicles, inspections, loading, error, refresh } = useMechanicData();
-  const vehicleById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
-  const today = new Date().toDateString();
-  const assignedJobs = inspections.filter((row) => new Date(row.approved_at || row.created_at).toDateString() === today).map((row) => {
-    const vehicle = vehicleById.get(row.vehicleId);
-    return { id: row.vehicleId, inspectionId: row.id, regNumber: vehicle?.regNumber || 'Vehicle', manufacturer: vehicle?.manufacturer, model: vehicle?.model, year: vehicle?.year, odometerKm: row.odometerKm, jobStatus: row.status === 'approved' ? 'COMPLETED' : 'IN_PROGRESS', assignedDate: new Date(row.created_at).toLocaleDateString(), workDescription: row.summary || 'Inspection record', priority: 'NORMAL' };
-  });
+  const [assignedJobs, setAssignedJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadJobs = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const jobs = await fetchMechanicJobs(user?.id);
+      setAssignedJobs(jobs.map((job) => ({
+        id: job.id,
+        jobId: job.id,
+        vehicleId: job.vehicle_id,
+        inspectionId: null,
+        regNumber: job.vehicle?.registration_number || 'Vehicle',
+        manufacturer: job.vehicle?.make || '',
+        model: job.vehicle?.model || '',
+        year: job.vehicle?.year || null,
+        odometerKm: job.vehicle?.odometer_km ?? null,
+        jobStatus: job.status === 'assigned' ? 'WAITING' : job.status === 'in_progress' ? 'IN_PROGRESS' : job.status?.toUpperCase(),
+        assignedDate: job.assigned_at ? new Date(job.assigned_at).toLocaleDateString() : new Date(job.created_at).toLocaleDateString(),
+        workDescription: 'Vehicle inspection and service job',
+        priority: 'NORMAL',
+      })));
+    } catch (loadError) {
+      setError(formatSupabaseError(loadError));
+      setAssignedJobs([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadJobs();
+  }, [user?.id]);
 
   // Compute live summary statistics
   const totalAssigned = assignedJobs.length;
-  const waitingCount = assignedJobs.filter((j) => j.jobStatus === 'IN_PROGRESS').length;
+  const waitingCount = assignedJobs.filter((j) => j.jobStatus === 'WAITING').length;
   const inProgressCount = assignedJobs.filter(
     (j) => (j.jobStatus || '').toUpperCase() === 'IN_PROGRESS' || (j.jobStatus || '').toUpperCase() === 'IN PROGRESS'
   ).length;
   const completedCount = assignedJobs.filter((j) => (j.jobStatus || '').toUpperCase() === 'COMPLETED').length;
 
-  const handleStartOrContinue = (job) => navigation.navigate('JobWorkflow', { vehicleId: job.id, draftId: job.inspectionId });
+  const handleStartOrContinue = async (job) => {
+    setError('');
+    try {
+      if (job.jobStatus !== 'IN_PROGRESS') await startJob(job.jobId);
+      const inspection = await ensureJobInspection({
+        jobId: job.jobId,
+        vehicleId: job.vehicleId,
+        mechanicId: user?.id,
+      });
+      await loadJobs();
+      navigation.navigate('JobWorkflow', {
+        jobId: job.jobId,
+        vehicleId: job.vehicleId,
+        draftId: inspection.id,
+      });
+    } catch (startError) {
+      setError(formatSupabaseError(startError));
+    }
+  };
 
   const handleViewDetails = (job) => {
-    navigation.navigate('JobDetail', { vehicleId: job.id });
+    navigation.navigate('JobDetail', { jobId: job.jobId, vehicleId: job.vehicleId, jobStatus: job.jobStatus });
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.background} />
-      {loading ? <Text style={styles.subtitle}>Loading inspections…</Text> : null}
-      {error ? <View><Text style={styles.subtitle}>{error}</Text><TouchableOpacity onPress={refresh}><Text style={styles.title}>Retry</Text></TouchableOpacity></View> : null}
+      {loading ? <Text style={styles.subtitle}>Loading jobs…</Text> : null}
+      {error ? <View><Text style={styles.subtitle}>{error}</Text><TouchableOpacity onPress={loadJobs}><Text style={styles.title}>Retry</Text></TouchableOpacity></View> : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Header Title, Theme Quick Pill & Tech Badge */}
         <View style={styles.header}>
           <View style={{ flex: 1, paddingRight: 8 }}>
             <Text style={styles.title}>Today's Jobs</Text>
-            <Text style={styles.subtitle}>Inspection records from today</Text>
+            <Text style={styles.subtitle}>Assigned vehicle jobs</Text>
           </View>
           <View style={styles.headerRight}>
             <ThemeQuickPill compact />

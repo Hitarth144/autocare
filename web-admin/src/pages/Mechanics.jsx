@@ -1,110 +1,265 @@
 import React, { useEffect, useState } from 'react';
-import { fetchProfilesByRole } from '../services/supabaseData';
-import { Wrench, Search, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
+import { createStaffAccount, fetchStaffAccounts, toggleStaffStatus } from '../services/supabaseData';
+import { Wrench, Plus, RefreshCw, Ban, CheckCircle2, Search } from 'lucide-react';
+import {
+  PageHeader,
+  Button,
+  Input,
+  Toolbar,
+  DataTable,
+  StatusBadge,
+  ErrorState,
+  Modal,
+} from '../components/UI';
+
+const formatJoinedDate = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+};
 
 const Mechanics = () => {
-  const [mechanics, setMechanics] = useState([]);
+  const [staff, setStaff] = useState([]);
+  const [activeTab, setActiveTab] = useState('mechanic');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const loadMechanics = async () => {
+  const loadStaff = async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await fetchProfilesByRole('mechanic');
-      setMechanics(data);
+      setStaff(await fetchStaffAccounts());
     } catch (err) {
-      setError(err.message || 'Failed to load mechanic profiles.');
+      setError(err.message || 'Failed to load staff accounts.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadMechanics();
+    loadStaff();
   }, []);
 
-  const filtered = mechanics.filter(
-    (m) =>
-      (m.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (m.email || '').toLowerCase().includes(search.toLowerCase()),
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    setFormError('');
+    setSuccess('');
+    if (!fullName.trim() || !email.trim() || !password) {
+      setFormError('Full name, email, and temporary password are required.');
+      return;
+    }
+    if (password.length < 6) {
+      setFormError('Temporary password must be at least 6 characters.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const created = await createStaffAccount({
+        full_name: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        role: activeTab,
+      });
+      setSuccess(`${activeTab === 'mechanic' ? 'Mechanic' : 'Worker'} "${created.email}" created.`);
+      setFullName('');
+      setEmail('');
+      setPassword('');
+      setShowForm(false);
+      await loadStaff();
+    } catch (err) {
+      setFormError(err.message || `Could not create ${activeTab}.`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (member) => {
+    const nextActive = member.is_active === false;
+    if (!nextActive && !window.confirm(`Deactivate ${member.role} "${member.email}"?`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      await toggleStaffStatus({ id: member.id, is_active: nextActive });
+      setSuccess(`${member.email} is now ${nextActive ? 'active' : 'deactivated'}.`);
+      await loadStaff();
+    } catch (err) {
+      setError(err.message || 'Failed to update status.');
+    }
+  };
+
+  const filtered = staff.filter((member) =>
+    member.role === activeTab &&
+    ((member.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (member.email || '').toLowerCase().includes(search.toLowerCase())),
   );
+
+  const columns = [
+    {
+      key: 'full_name',
+      label: 'Full name',
+      render: (member) => {
+        const initials = (member.full_name || member.role || '?')
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join('')
+          .toUpperCase();
+        return (
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-xs font-bold text-primary">
+              {initials}
+            </div>
+            <span className="font-semibold text-ink">{member.full_name || member.role}</span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'email',
+      label: 'Email',
+      render: (member) => <span className="text-muted">{member.email || '—'}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (member) => (
+        <StatusBadge tone={member.is_active !== false ? 'success' : 'danger'}>
+          {member.is_active !== false ? 'Active' : 'Disabled'}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: 'created_at',
+      label: 'Joined',
+      render: (member) => formatJoinedDate(member.created_at),
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (member) => (
+        member.is_active !== false ? (
+          <Button variant="danger" size="sm" onClick={() => handleToggleStatus(member)}>
+            <Ban className="h-3.5 w-3.5" />
+            Deactivate
+          </Button>
+        ) : (
+          <Button variant="secondary" size="sm" onClick={() => handleToggleStatus(member)}>
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Activate
+          </Button>
+        )
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Wrench className="w-5 h-5 text-amber-400" />
-            Workshop Mechanics
-          </h2>
-          <p className="text-xs text-slate-400">Mechanic accounts from Supabase public.profiles.</p>
-        </div>
-        <button
-          onClick={loadMechanics}
-          disabled={loading}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-colors flex items-center gap-2 border border-slate-700 w-fit"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
+      <PageHeader
+        title={activeTab === 'mechanic' ? 'Mechanics' : 'Workers'}
+        subtitle="Manage workshop staff accounts and access status."
+        icon={Wrench}
+        actions={
+          <>
+            <Button variant="secondary" onClick={loadStaff} disabled={loading}>
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+            <Button onClick={() => { setShowForm(true); setFormError(''); setSuccess(''); }}>
+              <Plus className="h-4 w-4" />
+              {activeTab === 'mechanic' ? 'Add mechanic' : 'Add worker'}
+            </Button>
+          </>
+        }
+      />
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-          <span>{error}</span>
+      {error && <ErrorState message={error} onRetry={loadStaff} />}
+      {success && (
+        <div className="flex items-center gap-2 rounded-lg border border-success bg-success-subtle px-4 py-3 text-xs font-medium text-success">
+          <CheckCircle2 className="h-4 w-4" />
+          {success}
         </div>
       )}
 
-      <div className="flex items-center gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
-        <Search className="w-4 h-4 text-slate-500 ml-2" />
-        <input
-          type="text"
-          placeholder="Search mechanics by name or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="bg-transparent border-none text-xs text-slate-200 placeholder-slate-500 focus:outline-none flex-1"
-        />
-        <span className="text-xs text-slate-500 font-mono pr-2">{filtered.length} mechanics</span>
+      <div className="flex gap-2">
+        {['mechanic', 'worker'].map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => { setActiveTab(tab); setFormError(''); setSearch(''); }}
+            className={`h-9 rounded-lg border px-4 text-xs font-semibold transition-colors ${
+              activeTab === tab
+                ? 'border-primary bg-primary text-on-primary'
+                : 'border-line bg-surface text-ink hover:bg-hover'
+            }`}
+          >
+            {tab === 'mechanic' ? 'Mechanics' : 'Workers'}
+          </button>
+        ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-        {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-sky-400" />
-            <span className="text-xs">Loading mechanics...</span>
+      <Toolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={`Search ${activeTab}s by name or email`}
+      >
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <Search className="h-4 w-4" />
+          {filtered.length} {activeTab}{filtered.length === 1 ? '' : 's'}
+        </div>
+      </Toolbar>
+
+      <DataTable
+        columns={columns}
+        rows={filtered}
+        loading={loading}
+        emptyTitle={`No ${activeTab} accounts found`}
+        emptyDescription="Add a staff account to get started."
+        emptyAction={
+          <Button onClick={() => setShowForm(true)}>
+            <Plus className="h-4 w-4" />
+            {activeTab === 'mechanic' ? 'Add mechanic' : 'Add worker'}
+          </Button>
+        }
+      />
+
+      <Modal
+        open={showForm}
+        title={activeTab === 'mechanic' ? 'Add mechanic account' : 'Add worker account'}
+        onClose={() => setShowForm(false)}
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          {formError && <ErrorState message={formError} />}
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-ink">Full name</label>
+            <Input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Full name" autoComplete="name" required />
           </div>
-        ) : filtered.length === 0 ? (
-          <div className="py-12 text-center text-slate-500 text-xs">No mechanic accounts found.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950/60 text-slate-400 font-semibold border-b border-slate-800">
-                <tr>
-                  <th className="py-3 px-4">Full Name</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Joined</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                {filtered.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-slate-100">{m.full_name || 'Mechanic'}</td>
-                    <td className="py-3.5 px-4 font-mono">{m.email || '—'}</td>
-                    <td className="py-3.5 px-4">{m.role}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-400">
-                      {m.created_at ? new Date(m.created_at).toLocaleDateString() : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-ink">Email</label>
+            <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="off" required />
           </div>
-        )}
-      </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-ink">Temporary password</label>
+            <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Temporary password" autoComplete="new-password" required />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Creating...' : activeTab === 'mechanic' ? 'Create mechanic' : 'Create worker'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

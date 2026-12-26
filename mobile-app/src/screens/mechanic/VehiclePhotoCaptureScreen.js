@@ -4,12 +4,12 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   ScrollView,
   Image,
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { pickVehiclePhotos } from '../../services/photoPicker';
 import { colors } from '../../theme/colors';
 import { getVehicleById } from '../../services/supabaseData';
@@ -55,14 +55,13 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
 
     setPhotos((prev) => [...prev, ...newEntries]);
 
-    // Classify each new photo (gracefully falls back to "pending" if the
-    // backend model endpoint isn't live yet — see damagePredictionClient.js)
+    // Classify each new photo with the real backend model endpoint.
     newEntries.forEach(async (entry) => {
       const result = await classifyDamagePhoto(entry.uri);
       setPhotos((prev) =>
         prev.map((p) =>
           p.uri === entry.uri
-            ? { ...p, status: result.status, label: result.label, confidence: result.confidence }
+            ? { ...p, status: result.status, label: result.label, confidence: result.confidence, error: result.error }
             : p
         )
       );
@@ -134,8 +133,10 @@ export default function VehiclePhotoCaptureScreen({ navigation, route }) {
                   {p.label?.replace('_', ' ')} ({Math.round((p.confidence || 0) * 100)}%)
                 </Text>
               )}
-              {p.status === 'pending' && (
-                <Text style={styles.resultPending}>Not classified yet (model not connected)</Text>
+              {(p.status === 'pending' || p.status === 'error') && (
+                <Text style={styles.resultPending}>
+                  {p.error || 'Classification failed'}
+                </Text>
               )}
             </View>
           ))}

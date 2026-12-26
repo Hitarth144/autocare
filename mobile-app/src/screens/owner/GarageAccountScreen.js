@@ -7,10 +7,10 @@ import {
   TextInput,
   Switch,
   StyleSheet,
+  SafeAreaView,
   Alert,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeSegmentedCard } from '../../components/ThemeToggle';

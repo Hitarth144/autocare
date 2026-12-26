@@ -29,12 +29,12 @@ export async function uploadInspectionPhoto({ uri, vehicleId, inspectionId, file
 
 /**
  * Sends a photo to the Express backend `POST /api/predict/damage` (local ONNX model)
- * using the authenticated user's Supabase access token and EXPO_PUBLIC_API_URL.
+ * using the authenticated user's Supabase access token and EXPO_PUBLIC_BACKEND_URL.
  */
 export async function predictDamageWithToken({ uri }) {
-  const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim()?.replace(/\/$/, '');
+  const apiUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim()?.replace(/\/$/, '');
   if (!apiUrl) {
-    throw new Error('EXPO_PUBLIC_API_URL is not configured in mobile-app/.env.');
+    throw new Error('EXPO_PUBLIC_BACKEND_URL is not configured in mobile-app/.env.');
   }
 
   const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
@@ -49,21 +49,34 @@ export async function predictDamageWithToken({ uri }) {
     type: 'image/jpeg',
   });
 
-  const response = await fetch(`${apiUrl}/api/predict/damage`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: formData,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  let response;
+  try {
+    response = await fetch(`${apiUrl}/api/predict/damage`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: formData,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Damage analysis timed out. Check the backend connection and retry.');
+    }
+    throw new Error('Could not reach the damage-analysis backend. Check your network and retry.');
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   const json = await response.json().catch(() => ({}));
   if (!response.ok || json.success === false) {
     throw new Error(json.message || `Damage prediction failed (HTTP ${response.status}).`);
   }
 
-  const predictedClass = json.predicted_class || json.class || json.prediction || 'normal';
-  const damageConfidence = Number(json.damage_confidence ?? json.confidence ?? 0);
+  const predictedClass = json.label || json.predicted_class || json.class || json.prediction || 'normal';
+  const damageConfidence = Number(json.confidence ?? json.damage_confidence ?? 0);
 
   return {
     ok: true,

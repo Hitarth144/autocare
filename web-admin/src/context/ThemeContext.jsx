@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useLayoutEffect } from 'react';
 
 const ThemeContext = createContext({
   theme: 'light',
@@ -14,19 +14,21 @@ export const ThemeProvider = ({ children }) => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === 'dark' || saved === 'light') return saved;
-    } catch (e) {
-      // ignore storage errors
+    } catch {
+      // Storage can be unavailable in restricted browser contexts.
     }
-    return 'light'; // Default to Light theme
+    return 'light';
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
+      root.dataset.theme = 'dark';
       root.style.colorScheme = 'dark';
     } else {
       root.classList.remove('dark');
+      root.dataset.theme = 'light';
       root.style.colorScheme = 'light';
     }
     try {

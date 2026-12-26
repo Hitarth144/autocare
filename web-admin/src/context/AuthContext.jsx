@@ -5,6 +5,7 @@ const AuthContext = createContext(null);
 
 const getAuthErrorMessage = (error) => {
   const message = error?.message || '';
+  if (message.toLowerCase().includes('invalid login credentials')) return 'Invalid email or password. Please check your credentials.';
   if (message.toLowerCase().includes('email not confirmed')) return 'Your email is not verified. Please confirm your email first.';
   if (message.toLowerCase().includes('user not found')) return 'No account found with this email address.';
   if (message.toLowerCase().includes('too many requests')) return 'Too many login attempts. Please try again later.';
@@ -16,13 +17,12 @@ async function loadProfile(session) {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('id, full_name, email, role, is_active')
+    .select('id, full_name, email, role')
     .eq('id', session.user.id)
     .maybeSingle();
 
   if (error) return { user: null, error: new Error(`Database error while loading profile: ${error.message}`) };
   if (!profile) return { user: null, error: new Error('Profile not found. Please contact the administrator.') };
-  if (profile.is_active === false) return { user: null, error: new Error('This account is disabled.') };
 
   return {
     user: {
@@ -81,6 +81,23 @@ export const AuthProvider = ({ children }) => {
     }
     setLoading(true);
 
+    const result = await loadProfile(session);
+    if (result.error) {
+      setUser(null);
+      setAuthError(getAuthErrorMessage(result.error));
+      setLoading(false);
+      return;
+    }
+
+    if (result.user.role === 'worker') {
+      isSigningOutRef.current = false;
+      lastHandledTokenRef.current = session.access_token;
+      setUser(result.user);
+      setAuthError('');
+      setLoading(false);
+      return;
+    }
+
     let exists = adminExistsRef.current;
     if (exists === null) exists = await refreshAdminExists();
     if (exists === null) {
@@ -90,17 +107,9 @@ export const AuthProvider = ({ children }) => {
     }
     lastHandledTokenRef.current = session.access_token;
 
-    const result = await loadProfile(session);
-    if (result.error) {
-      setUser(null);
-      setAuthError(getAuthErrorMessage(result.error));
-      setLoading(false);
-      return;
-    }
-
     if (!['admin', 'super_admin'].includes(result.user.role) && exists) {
       setUser(null);
-      setAuthError('Access denied. This account is not authorized to use the admin portal.');
+      setAuthError('Access denied. This account is not authorized to use the web portal.');
       setLoading(false);
       if (!isSigningOutRef.current) {
         isSigningOutRef.current = true;
@@ -170,17 +179,24 @@ export const AuthProvider = ({ children }) => {
       if (error) throw error;
       if (!data.session) throw new Error('Login successful but no session was created.');
 
+      const result = await loadProfile(data.session);
+      if (result.error) throw result.error;
+      if (result.user.role === 'worker') {
+        lastHandledTokenRef.current = data.session.access_token;
+        setUser(result.user);
+        setAuthError('');
+        return { success: true, user: result.user };
+      }
+
       let exists = adminExistsRef.current;
       if (exists === null) exists = await refreshAdminExists();
       if (exists === null) throw new Error('Could not verify whether an admin account exists. Please retry.');
 
-      const result = await loadProfile(data.session);
-      if (result.error) throw result.error;
       if (!['admin', 'super_admin'].includes(result.user.role) && exists) {
         isSigningOutRef.current = true;
         await supabase.auth.signOut({ scope: 'local' });
         setUser(null);
-        throw new Error('Access denied. This account is not authorized to use the admin portal.');
+        throw new Error('Access denied. This account is not authorized to use the web portal.');
       }
 
       lastHandledTokenRef.current = data.session.access_token;
@@ -270,6 +286,7 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider value={{
       user, loading, authError, adminExists, adminCheckLoading, adminCheckError,
       isSuperAdmin: user?.role === 'super_admin',
+      isWorker: user?.role === 'worker',
       refreshAdminExists, retryAdminCheck, login, logout, signUpFirstAdmin, completeAdminSetup,
     }}>
       {children}

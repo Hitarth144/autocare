@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -15,6 +15,7 @@ import SafetyAlerts from './pages/SafetyAlerts';
 import ServiceRecords from './pages/ServiceRecords';
 import Recommendations from './pages/Recommendations';
 import Login from './pages/Login';
+import WorkerDashboard from './pages/WorkerDashboard';
 
 // Super Admin Pages (Dedicated to Managing Admins & Governance)
 import AdminManagement from './pages/SuperAdmin/AdminManagement';
@@ -22,13 +23,16 @@ import AuditLogs from './pages/SuperAdmin/AuditLogs';
 import RulesConfig from './pages/SuperAdmin/RulesConfig';
 
 const Layout = ({ children }) => {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col text-slate-900 dark:text-slate-100 transition-colors">
-      <Navbar />
-      <div className="flex-1 flex">
-        <Sidebar />
-        <main className="flex-1 p-6 max-w-7xl mx-auto w-full overflow-y-auto">
-          {children}
+    <div className="flex min-h-screen min-w-0 flex-col bg-app text-ink">
+      <Navbar onMenuToggle={() => setSidebarOpen(true)} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto w-full max-w-[1280px]">
+            {children}
+          </div>
         </main>
       </div>
     </div>
@@ -38,11 +42,36 @@ const Layout = ({ children }) => {
 // Route protection with strict role separation:
 // - Operations & Fleet routes are for Regular Admins.
 // - Super Admin Controls routes are exclusively for Super Admins.
-const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly = false }) => {
-  const { user, isSuperAdmin } = useAuth();
+const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly = false, requireWorker = false }) => {
+  const { user, loading, authError, isSuperAdmin, isWorker } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-app text-sm text-muted">
+        Loading account...
+      </div>
+    );
+  }
 
   if (!user) {
+    if (authError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-app p-4">
+          <div className="w-full max-w-md rounded-xl border border-danger bg-danger-subtle p-4 text-sm font-medium text-danger">
+            {authError}
+          </div>
+        </div>
+      );
+    }
     return <Navigate to="/login" replace />;
+  }
+
+  if (requireWorker && !isWorker) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (isWorker && !requireWorker) {
+    return <Navigate to="/worker" replace />;
   }
 
   // Regular admin cannot access Super Admin governance pages
@@ -60,14 +89,31 @@ const ProtectedRoute = ({ children, requireSuperAdmin = false, requireAdminOnly 
 
 // Dynamic root redirect based on role
 const RootRedirect = () => {
-  const { user, isSuperAdmin } = useAuth();
+  const { user, loading, authError, isSuperAdmin, isWorker } = useAuth();
+
+  if (loading) {
+    return <div className="flex min-h-screen items-center justify-center bg-app text-sm text-muted">Loading account...</div>;
+  }
 
   if (!user) {
+    if (authError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-app p-4">
+          <div className="w-full max-w-md rounded-xl border border-danger bg-danger-subtle p-4 text-sm font-medium text-danger">
+            {authError}
+          </div>
+        </div>
+      );
+    }
     return <Navigate to="/login" replace />;
   }
 
   if (isSuperAdmin) {
     return <Navigate to="/super/admins" replace />;
+  }
+
+  if (isWorker) {
+    return <Navigate to="/worker" replace />;
   }
 
   return (
@@ -84,6 +130,14 @@ function App() {
         <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route
+            path="/worker"
+            element={
+              <ProtectedRoute requireWorker={true}>
+                <WorkerDashboard />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Root dynamic route */}
           <Route path="/" element={<RootRedirect />} />

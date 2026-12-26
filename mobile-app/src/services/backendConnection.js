@@ -20,7 +20,10 @@ function getExpoLanHost() {
 
 const expoHost = getExpoLanHost();
 const expoUrl = expoHost ? `http://${expoHost}:5000/api` : defaultUrl;
-let override = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+const configuredBackend = process.env.EXPO_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+let override = configuredBackend
+  ? `${configuredBackend.replace(/\/api\/?$/, '')}/api`
+  : null;
 let currentUrl = override || expoUrl;
 let instanceId;
 let pendingCheck;

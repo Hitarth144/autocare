@@ -9,7 +9,7 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState('ADMIN');
   const [error, setError] = useState('');
-  const { login, loading } = useAuth();
+  const { login, loading, authError } = useAuth();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -26,6 +26,8 @@ const Login = () => {
       const res = await login(email, password, selectedRole);
       if (res?.user?.role === 'SUPER_ADMIN' || res?.user?.role === 'super_admin') {
         navigate('/super/admins');
+      } else if (res?.user?.role === 'worker') {
+        navigate('/worker');
       } else {
         navigate('/');
       }
@@ -34,86 +36,76 @@ const Login = () => {
     }
   };
 
-  const fillQuickLogin = (roleEmail) => {
-    setEmail(roleEmail);
-    setPassword('DemoPass@123');
-  };
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-4 relative overflow-hidden transition-colors">
-      {/* Top-Right Theme Toggle */}
-      <div className="absolute top-5 right-5 z-20 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-app p-4 text-ink transition-colors">
+      <div className="absolute right-5 top-5 z-20 flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
         <button
           type="button"
           onClick={() => setTheme('light')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             theme === 'light'
-              ? 'bg-sky-50 text-sky-700 border border-sky-200'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'border border-primary bg-primary-subtle text-primary'
+              : 'text-muted hover:bg-hover hover:text-ink'
           }`}
         >
-          <Sun className="w-3.5 h-3.5 text-amber-500" />
+          <Sun className="h-3.5 w-3.5" />
           Light
         </button>
         <button
           type="button"
           onClick={() => setTheme('dark')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             theme === 'dark'
-              ? 'bg-slate-800 text-sky-300 border border-slate-700'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'border border-primary bg-primary-subtle text-primary'
+              : 'text-muted hover:bg-hover hover:text-ink'
           }`}
         >
-          <Moon className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+          <Moon className="h-3.5 w-3.5" />
           Dark
         </button>
       </div>
 
-      {/* Background Gradients */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-      <div className="w-full max-w-md bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-xl dark:shadow-2xl backdrop-blur-xl relative z-10 space-y-6">
+      <div className="relative z-10 w-full max-w-md space-y-6 rounded-xl border border-line bg-surface p-8">
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/20 text-sky-600 dark:text-sky-400 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-            <Car className="w-7 h-7" />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-line bg-subtle text-primary">
+            <Car className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Auto Care Intelligence</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Web Administration & Operations Portal</p>
+          <h1 className="text-xl font-bold tracking-tight text-ink">Auto Care Intelligence</h1>
+          <p className="text-xs text-muted">Web Administration & Operations Portal</p>
         </div>
 
-        {error && (
-          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-medium">
-            {error}
+        {error || authError ? (
+          <div className="rounded-lg border border-danger bg-danger-subtle p-3 text-xs font-medium text-danger">
+            {error || authError}
           </div>
-        )}
+        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Administrative Email</label>
+            <label className="mb-1 block font-semibold text-ink">Administrative Email</label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 type="email"
                 placeholder="admin@autocare.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-slate-900 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-lg border border-line bg-subtle py-2.5 pl-10 pr-4 text-ink outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary-subtle"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Password</label>
+            <label className="mb-1 block font-semibold text-ink">Password</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 type="password"
                 placeholder="••••••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-slate-900 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-lg border border-line bg-subtle py-2.5 pl-10 pr-4 text-ink outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary-subtle"
                 required
               />
             </div>
@@ -122,7 +114,7 @@ const Login = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold text-xs transition-colors shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2"
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary bg-primary py-3 text-xs font-bold text-on-primary transition-colors hover:bg-primary-hover"
           >
             {loading ? 'Authenticating...' : 'Sign In to Portal'}
             <ArrowRight className="w-4 h-4" />
@@ -130,16 +122,16 @@ const Login = () => {
         </form>
 
         {/* Portal Role Selection (enforced against public.profiles on login) */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
-          <p className="text-[11px] text-slate-500 text-center font-medium">Portal Role:</p>
+        <div className="space-y-2 border-t border-line pt-4">
+          <p className="text-center text-[11px] font-medium text-muted">Portal Role:</p>
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <button
               type="button"
               onClick={() => setSelectedRole('ADMIN')}
               className={`p-2 rounded-lg border font-semibold transition-colors text-center ${
                 selectedRole === 'ADMIN'
-                  ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-500/40'
-                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                  ? 'border-primary bg-primary-subtle text-primary'
+                  : 'border-line bg-subtle text-muted'
               }`}
             >
               Admin
@@ -149,8 +141,8 @@ const Login = () => {
               onClick={() => setSelectedRole('SUPER_ADMIN')}
               className={`p-2 rounded-lg border font-semibold transition-colors text-center ${
                 selectedRole === 'SUPER_ADMIN'
-                  ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
-                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                  ? 'border-primary bg-primary-subtle text-primary'
+                  : 'border-line bg-subtle text-muted'
               }`}
             >
               Super Admin

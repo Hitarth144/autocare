@@ -5,39 +5,93 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeQuickPill } from '../components/ThemeToggle';
+import { supabaseConfigError } from '../lib/supabase';
 
 export default function LoginScreen() {
+  const [mode, setMode] = useState('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login, authError } = useAuth();
+  const { login, signupCustomer, authError } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleLogin = async () => {
     if (loading) return;
     setError('');
-    if (!identifier.trim() || !password) {
+    if (supabaseConfigError) {
+      setError(supabaseConfigError);
+      return;
+    }
+    const normalizedEmail = identifier.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       setError('Please enter your account email and password.');
       return;
     }
     setLoading(true);
     try {
-      const res = await login(identifier, password);
+      const res = await login(normalizedEmail, password);
       if (!res.success) setError(res.error || 'Could not sign in.');
     } catch (loginError) {
       setError(loginError.message || 'Could not sign in.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignup = async () => {
+    if (loading) return;
+    setError('');
+    setSuccessMessage('');
+    if (supabaseConfigError) {
+      setError(supabaseConfigError);
+      return;
+    }
+    if (!fullName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!identifier.trim()) {
+      setError('Please enter your email address.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter a password.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await signupCustomer({
+        fullName,
+        email: identifier,
+        password,
+      });
+      if (res.confirmationRequired) {
+        setSuccessMessage(res.message);
+      } else if (!res.success) {
+        setError(res.error || 'Could not create account.');
+      }
+    } catch (signupError) {
+      setError(signupError.message || 'Could not create account.');
     } finally {
       setLoading(false);
     }
@@ -67,10 +121,18 @@ export default function LoginScreen() {
 
           {/* Main Card */}
           <View style={styles.card}>
-            <Text style={styles.cardHeader}>Sign In</Text>
+            <Text style={styles.cardHeader}>{mode === 'login' ? 'Sign In' : 'Create Account'}</Text>
             <Text style={styles.cardSub}>
-              Sign in with the email and password for your customer or mechanic account.
+              {mode === 'login'
+                ? 'Sign in with the email and password for your customer or mechanic account.'
+                : 'Create a customer account for the AutoCare owner experience.'}
             </Text>
+
+            {successMessage ? (
+              <View style={styles.successBox}>
+                <Text style={styles.successText}>{successMessage}</Text>
+              </View>
+            ) : null}
 
             {error || authError ? (
               <View style={styles.errorBox}>
@@ -78,6 +140,22 @@ export default function LoginScreen() {
                 <Text style={styles.errorText}>{error || authError}</Text>
               </View>
             ) : null}
+
+            {mode === 'signup' && (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Full Name</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter your full name"
+                  placeholderTextColor={colors.textMuted}
+                  value={fullName}
+                  onChangeText={setFullName}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  autoComplete="name"
+                />
+              </View>
+            )}
 
             {/* Credential Field */}
             <View style={styles.inputGroup}>
@@ -91,6 +169,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoComplete="email"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
             </View>
 
@@ -99,21 +178,59 @@ export default function LoginScreen() {
               <Text style={styles.label}>Password</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Enter account password"
+                placeholder={mode === 'login' ? 'Enter account password' : 'Create a password'}
                 placeholderTextColor={colors.textMuted}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
               />
             </View>
 
+            {mode === 'signup' && (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Confirm Password</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Confirm your password"
+                  placeholderTextColor={colors.textMuted}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            )}
+
             {/* Login Action Button */}
-            <TouchableOpacity style={[styles.button, loading && { opacity: 0.65 }]} onPress={handleLogin} activeOpacity={0.85} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Authenticate & Enter</Text>}
+            <TouchableOpacity
+              style={[styles.button, loading && { opacity: 0.65 }]}
+              onPress={mode === 'login' ? handleLogin : handleSignup}
+              activeOpacity={0.85}
+              disabled={loading}
+            >
+              {loading
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={styles.buttonText}>{mode === 'login' ? 'Authenticate & Enter' : 'Create Customer Account'}</Text>}
             </TouchableOpacity>
 
             <View style={styles.demoSection}>
-              <Text style={styles.demoTitle}>Use your registered AutoCare account. Demo credentials are not available.</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setMode((current) => current === 'login' ? 'signup' : 'login');
+                  setError('');
+                  setSuccessMessage('');
+                  setConfirmPassword('');
+                }}
+              >
+                <Text style={styles.modeToggleText}>
+                  {mode === 'login'
+                    ? 'New to AutoCare? Create account'
+                    : 'Already registered? Sign in'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -225,6 +342,20 @@ const createStyles = (colors) =>
       fontWeight: '600',
       flex: 1,
     },
+    successBox: {
+      backgroundColor: colors.successSoft,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+      padding: 12,
+      borderRadius: 14,
+      marginBottom: 16,
+    },
+    successText: {
+      color: colors.successText,
+      fontSize: 11,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
     inputGroup: {
       marginBottom: 16,
     },
@@ -269,6 +400,12 @@ const createStyles = (colors) =>
       paddingTop: 18,
       borderTopWidth: 1,
       borderTopColor: colors.cardBorder,
+    },
+    modeToggleText: {
+      fontSize: 12,
+      color: colors.primary,
+      textAlign: 'center',
+      fontWeight: '800',
     },
     demoTitle: {
       fontSize: 10,

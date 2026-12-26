@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import Icon from '../ui/Icon';
 
 export default function MaintenanceDueCard({ maintenanceDue }) {
   const { colors } = useTheme();
@@ -25,9 +26,10 @@ export default function MaintenanceDueCard({ maintenanceDue }) {
     <View style={[styles.card, { borderColor: cardBorderColor }]}>
       <View style={styles.headerRow}>
         <View style={styles.titleCol}>
-          <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+          <View style={[styles.statusBadge, { backgroundColor: badgeBg, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+            <Icon name={isOverdue ? 'alert-circle' : 'clock'} size={12} color={badgeText} />
             <Text style={[styles.statusBadgeText, { color: badgeText }]}>
-              {isOverdue ? '🚨 MAINTENANCE OVERDUE' : '⏱️ UPCOMING SERVICE'}
+              {isOverdue ? 'MAINTENANCE OVERDUE' : 'UPCOMING SERVICE'}
             </Text>
           </View>
           <Text style={styles.serviceType} numberOfLines={1}>

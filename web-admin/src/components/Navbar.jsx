@@ -2,94 +2,43 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Car, Sun, Moon } from 'lucide-react';
+import { LogOut, Car, Menu, Sun, Moon } from 'lucide-react';
 
-const Navbar = () => {
+const Navbar = ({ onMenuToggle }) => {
   const { user, logout, isSuperAdmin } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
 
   return (
-    <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30 shadow-sm dark:shadow-none">
-      <div className="flex items-center gap-3">
-        <div className="p-2 bg-sky-500/10 border border-sky-500/20 rounded-xl text-sky-600 dark:text-sky-400">
-          <Car className="w-5 h-5" />
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-surface px-4 lg:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <button type="button" onClick={onMenuToggle} className="rounded-lg p-2 text-muted hover:bg-hover lg:hidden" aria-label="Open navigation">
+          <Menu className="h-5 w-5" />
+        </button>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+          <Car className="h-4 w-4" />
         </div>
-        <div>
-          <h1 className="text-sm font-semibold tracking-wide text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            Auto Care Intelligence
-            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
-              {isSuperAdmin ? 'Super Admin Portal' : 'Fleet Admin Portal'}
-            </span>
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isSuperAdmin
-              ? 'Administrator Governance & System Integrity'
-              : 'Enterprise Automotive Health & Service Administration'}
-          </p>
+        <div className="min-w-0">
+          <h1 className="truncate text-sm font-bold text-ink">Auto Care Intelligence</h1>
+          <p className="hidden text-xs text-muted sm:block">{isSuperAdmin ? 'Administration' : 'Fleet operations'}</p>
         </div>
       </div>
-
       <div className="flex items-center gap-3">
-        {/* Easy-to-Understand Light / Dark Theme Switcher */}
-        <div
-          className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-1 text-xs"
-          role="group"
-          aria-label="Theme Switcher"
-        >
-          <button
-            type="button"
-            onClick={() => setTheme('light')}
-            title="Switch to Light Mode"
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              theme === 'light'
-                ? 'bg-white text-sky-700 border border-slate-200 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-            }`}
-          >
-            <Sun className="w-3.5 h-3.5 text-amber-500" />
-            <span>Light</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme('dark')}
-            title="Switch to Dark Mode"
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              theme === 'dark'
-                ? 'bg-slate-900 text-sky-300 border border-slate-700 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-            }`}
-          >
-            <Moon className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-            <span>Dark</span>
-          </button>
+        <div className="hidden text-right sm:block">
+          <p className="max-w-40 truncate text-xs font-semibold text-ink">{user?.name}</p>
+          <p className="text-[11px] text-muted">{user?.role}</p>
         </div>
-
-        {/* User Badge */}
-        <div className="flex items-center gap-3 pl-3 border-l border-slate-200 dark:border-slate-800">
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{user?.name}</div>
-            <div
-              className={`text-[11px] font-mono tracking-tight flex items-center justify-end gap-1 ${
-                isSuperAdmin ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-                  isSuperAdmin ? 'bg-amber-500 dark:bg-amber-400' : 'bg-emerald-500 dark:bg-emerald-400'
-                }`}
-              ></span>
-              {user?.role}
-            </div>
-          </div>
-
-          <button
-            onClick={logout}
-            title="Log out"
-            className="p-2 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-transparent hover:border-rose-500/20"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
+        <button type="button" onClick={toggleTheme} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} className="rounded-lg border border-line p-2 text-muted hover:bg-hover hover:text-ink" aria-label="Toggle theme">
+          {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+        </button>
+        <button type="button" onClick={handleLogout} title="Log out" className="rounded-lg border border-line p-2 text-muted hover:border-danger hover:bg-danger-subtle hover:text-danger">
+          <LogOut className="h-4 w-4" />
+        </button>
       </div>
     </header>
   );
