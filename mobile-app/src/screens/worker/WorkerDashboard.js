@@ -18,6 +18,7 @@ import {
   fetchActiveMechanics,
   fetchJobsForCurrentUser,
   formatSupabaseError,
+  getVehicleByRegistration,
   lookupCustomerByEmail,
   markJobDelivered,
   registerVehicle,
@@ -43,7 +44,7 @@ export default function WorkerDashboard() {
     setLoading(true);
     setError('');
     try {
-      const data = await fetchJobsForCurrentUser();
+      const data = await fetchJobsForCurrentUser(user?.id);
       setJobs(data);
     } catch (err) {
       setError(formatSupabaseError(err));
@@ -72,12 +73,20 @@ export default function WorkerDashboard() {
         throw new Error('No customer account found for that email.');
       }
 
-      const vehicle = await registerVehicle({
-        ownerId: customer.id,
-        registrationNumber: regNumber,
-        make,
-        model,
-      });
+      const existingVehicle = await getVehicleByRegistration(regNumber);
+      let vehicle = existingVehicle;
+      if (existingVehicle) {
+        if (existingVehicle.ownerId && existingVehicle.ownerId !== customer.id) {
+          throw new Error('This registration number belongs to a different customer.');
+        }
+      } else {
+        vehicle = await registerVehicle({
+          ownerId: customer.id,
+          registrationNumber: regNumber,
+          make,
+          model,
+        });
+      }
 
       await createJob({
         vehicleId: vehicle.id,
@@ -99,7 +108,7 @@ export default function WorkerDashboard() {
 
   const handleAssignMechanic = async (jobId) => {
     if (!mechanicIdInput.trim()) {
-      setError('Enter a Mechanic UUID above before assigning.');
+      setError('Select an active mechanic above before assigning.');
       return;
     }
     setError('');

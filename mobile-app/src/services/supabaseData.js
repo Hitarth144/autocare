@@ -111,6 +111,18 @@ export async function searchVehicles(query = '') {
   return (data || []).map(mapVehicle);
 }
 
+export async function getVehicleByRegistration(registrationNumber) {
+  const cleanReg = String(registrationNumber).trim().toUpperCase();
+  if (!cleanReg) return null;
+  const { data, error } = await supabase
+    .from('vehicles')
+    .select('*, profiles!vehicles_owner_id_fkey(id,full_name,email)')
+    .eq('registration_number', cleanReg)
+    .maybeSingle();
+  if (error) throw new Error(formatSupabaseError(error));
+  return data ? mapVehicle(data) : null;
+}
+
 /** Resolve ownerId through lookupCustomerByEmail before calling this method. */
 export async function registerVehicle({ ownerId, registrationNumber, make, model, year, odometerKm }) {
   if (!ownerId) throw new Error('Select an existing customer account before registering this vehicle.');
@@ -415,7 +427,7 @@ export async function createJob({ vehicleId, customerId, workerId }) {
     })
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) throw new Error(formatSupabaseError(error));
   return data;
 }
 
@@ -426,7 +438,7 @@ export async function assignJobMechanic({ jobId, mechanicId }) {
     .eq('id', jobId)
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) throw new Error(formatSupabaseError(error));
   return data;
 }
 
@@ -481,16 +493,18 @@ export async function markJobDelivered(jobId) {
     .eq('id', jobId)
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) throw new Error(formatSupabaseError(error));
   return data;
 }
 
-export async function fetchJobsForCurrentUser() {
+export async function fetchJobsForCurrentUser(workerId) {
+  if (!workerId) throw new Error('A signed-in worker is required.');
   const { data, error } = await supabase
     .from('jobs')
     .select('*, vehicle:vehicles(id,registration_number,make,model,health_score)')
+    .eq('worker_id', workerId)
     .order('created_at', { ascending: false });
-  if (error) throw error;
+  if (error) throw new Error(formatSupabaseError(error));
   return data || [];
 }
 
